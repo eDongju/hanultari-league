@@ -14,6 +14,12 @@ import MealCalculator from './components/MealCalculator';
 import HanullogTab from './components/HanullogTab';
 import StockRecommendations from './components/StockRecommendations';
 import combinations from './data/combinations.json';
+import {
+  formatLocalYMD,
+  getRollingOneYearRange,
+  getSessionDateStr,
+  filterRollingOneYearSessions,
+} from './utils/rankingPeriod';
 
 const charToIndex = (c: string) => {
   if (c >= '1' && c <= '9') return parseInt(c) - 1;
@@ -432,9 +438,41 @@ function App() {
     return () => clearTimeout(timeoutId);
   }, [participatingMembers, bracketOption, matchScores, matchOverrides, currentSessionDate, currentSessionId, courtName, courtType, courtEnv, pointHistory, isFinished]);
 
-  const memberPoints = useMemo(() => {
+  // ATP 방식 최근 1년 롤링 랭킹 기준일 (자정 경과 및 앱 복귀 시 자동 갱신)
+  const [todayDateStr, setTodayDateStr] = useState<string>(() => formatLocalYMD(new Date()));
+
+  useEffect(() => {
+    const syncToday = () => {
+      const current = formatLocalYMD(new Date());
+      setTodayDateStr(prev => (prev !== current ? current : prev));
+    };
+    const intervalId = window.setInterval(syncToday, 60 * 1000);
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') syncToday();
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('focus', syncToday);
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('focus', syncToday);
+    };
+  }, []);
+
+  const rollingYearRange = useMemo(() => getRollingOneYearRange(todayDateStr), [todayDateStr]);
+
+  // 최근 1년(ATP 롤링) 범위 내의 세션만 필터링 (1년 경과 세션은 랭킹에서 자동 만료 제외)
+  const rollingSessions = useMemo(
+    () => filterRollingOneYearSessions(savedSessions, rollingYearRange),
+    [savedSessions, rollingYearRange]
+  );
+
+  const rollingSessionsCount = Object.keys(rollingSessions).length;
+  const expiredSessionsCount = Math.max(0, Object.keys(savedSessions).length - rollingSessionsCount);
+
+  const computePointsFromSessions = (sessionsObj: Record<string, any>) => {
     const points: Record<string, { g: number, r: number }> = {};
-    Object.values(savedSessions).forEach((session: any) => {
+    Object.values(sessionsObj).forEach((session: any) => {
       if (session.pointHistory && Array.isArray(session.pointHistory)) {
         session.pointHistory.forEach((p: any) => {
           const name = p.memberName;
@@ -447,13 +485,17 @@ function App() {
       }
     });
     return points;
-  }, [savedSessions]);
+  };
 
-  const globalStats = useMemo(() => {
+  const computeStatsFromSessions = (
+    sessionsObj: Record<string, any>,
+    members: Member[],
+    includeBaseRecord: boolean
+  ) => {
     const stats: Record<string, { matches: number, wins: number, losses: number, sessionMatches: number, sessionWins: number, sessionLosses: number, deuceCount: number, adCount: number, duoStats: Record<string, { wins: number, matches: number }>, attendances: number, fourWinsCount: number }> = {};
-    allMembers.forEach(m => {
-      const bWins = Number((m as any).baseWins) || 0;
-      const bLosses = Number((m as any).baseLosses) || 0;
+    members.forEach(m => {
+      const bWins = includeBaseRecord ? (Number((m as any).baseWins) || 0) : 0;
+      const bLosses = includeBaseRecord ? (Number((m as any).baseLosses) || 0) : 0;
       stats[m.id] = { 
         matches: bWins + bLosses, 
         wins: bWins, 
@@ -469,7 +511,7 @@ function App() {
       };
     });
 
-    Object.values(savedSessions).forEach((session: any) => {
+    Object.values(sessionsObj).forEach((session: any) => {
       const mScores = session.matchScores || {};
       let currentCombinations = [...((combinations as Record<string, string[]>)[session.bracketOption] || [])];
       const maxMatchIdx = Math.max(-1, ...Object.keys(mScores).map(k => parseInt(k.split('-')[0], 10)));
@@ -573,7 +615,21 @@ function App() {
     });
 
     return stats;
-  }, [savedSessions, allMembers]);
+  };
+
+  // ATP 최근 1년 롤링 기준 포인트/통계 (공식 한울랭킹 반영)
+  const memberPoints = useMemo(() => computePointsFromSessions(rollingSessions), [rollingSessions]);
+  const globalStats = useMemo(
+    () => computeStatsFromSessions(rollingSessions, allMembers, false),
+    [rollingSessions, allMembers]
+  );
+
+  // 전체 기간 통산 포인트/통계 (프로필 모달 및 멤버통계 통산 조회용)
+  const allTimeMemberPoints = useMemo(() => computePointsFromSessions(savedSessions), [savedSessions]);
+  const allTimeGlobalStats = useMemo(
+    () => computeStatsFromSessions(savedSessions, allMembers, true),
+    [savedSessions, allMembers]
+  );
 
   // 리그 불러오기 함수
   const loadSession = (session: any, changeTab: boolean = true) => {
@@ -696,10 +752,11 @@ function App() {
     }
   };
 
-  const leagueDate = new Date().toISOString().slice(0, 10);
+  const leagueDate = todayDateStr;
 
   const [sortConfig, setSortConfig] = useState<{ key: keyof Member | 'rank' | 'score' | 'roundPoint' | 'gamePoint' | 'sumPoint' | 'winRate' | 'totalWins' | 'totalLosses'; direction: 'asc' | 'desc' }>({ key: 'sumPoint', direction: 'desc' });
   const [selectedMember, setSelectedMember] = useState<Member | null>(null);
+  const [profileScope, setProfileScope] = useState<'rolling1y' | 'all'>('rolling1y');
 
   const handleDownloadBackup = () => {
     try {
@@ -756,7 +813,8 @@ function App() {
     const p3 = topRankers[2] ? `🥉 3위: ${topRankers[2].name} (${topRankers[2].sumPoint}점)` : '';
     const top3Text = [p1, p2, p3].filter(Boolean).join('\n');
 
-    const shareText = `한울타리 주말리그 랭킹
+    const shareText = `한울타리 주말리그 랭킹 (ATP 최근 1년 기준)
+📅 집계 기간: ${rollingYearRange.startStr} ~ ${rollingYearRange.endStr}
 여기 링크를 눌러 전체 랭킹을 확인하세요.
 ${shareUrl}
 
@@ -967,8 +1025,13 @@ ${top3Text}`;
   const selectedMemberStats = useMemo(() => {
     if (!selectedMember) return null;
     
+    const activeSessionsObj = profileScope === 'all' ? savedSessions : rollingSessions;
+    const activeStatsMap = profileScope === 'all' ? allTimeGlobalStats : globalStats;
+    const activePointsMap = profileScope === 'all' ? allTimeMemberPoints : memberPoints;
+
     // basic
-    const gStats = globalStats[selectedMember.id] || { wins: 0, losses: 0, matches: 0, deuceCount: 0, adCount: 0 };
+    const gStats = activeStatsMap[selectedMember.id] || { wins: 0, losses: 0, matches: 0, sessionWins: 0, sessionMatches: 0, deuceCount: 0, adCount: 0 };
+    const mPoints = activePointsMap[selectedMember.name] || { g: 0, r: 0 };
     
     // detailed
     const courtData: Record<string, { wins: number, losses: number }> = {
@@ -990,7 +1053,7 @@ ${top3Text}`;
     };
 
     // Calculate detailed stats by iterating sessions
-    Object.values(savedSessions).forEach((session: any) => {
+    Object.values(activeSessionsObj).forEach((session: any) => {
       const cType = session.courtType || '기타';
       const cEnv = session.courtEnv || '야외';
       
@@ -1047,7 +1110,7 @@ ${top3Text}`;
       if (session.pointHistory && Array.isArray(session.pointHistory)) {
         session.pointHistory.forEach((p: any) => {
           if (p.memberName === selectedMember.name || p.memberId === selectedMember.id) {
-            const pDate = p.timestamp ? new Date(p.timestamp).toISOString().split('T')[0] : (session.date || '');
+            const pDate = getSessionDateStr(session) || (p.timestamp ? formatLocalYMD(new Date(p.timestamp)) : '');
             const desc = p.description ? p.description.trim() : '포인트 추가';
             const line = `(${pDate}) ${desc} : ${p.amount}점`;
             if (p.type === 'R') pointDetails.R.push(line);
@@ -1057,8 +1120,8 @@ ${top3Text}`;
       }
     });
 
-    return { gStats, courtData, envData, pointDetails };
-  }, [selectedMember, savedSessions, globalStats]);
+    return { gStats, mPoints, courtData, envData, pointDetails };
+  }, [selectedMember, profileScope, savedSessions, rollingSessions, globalStats, allTimeGlobalStats, memberPoints, allTimeMemberPoints]);
 
   return (
     <div 
@@ -1220,6 +1283,9 @@ ${top3Text}`;
             savedSessions={savedSessions}
             globalStats={globalStats}
             memberPoints={memberPoints}
+            allTimeGlobalStats={allTimeGlobalStats}
+            allTimeMemberPoints={allTimeMemberPoints}
+            rollingYearRange={rollingYearRange}
           />
         )}
         {activeTab === 'aipick' && (
@@ -1234,7 +1300,7 @@ ${top3Text}`;
 
         {activeTab === 'members' && (
           <div className="content-card">
-            <h2 style={{ color: '#1E3A8A', borderBottom: '2px solid #E5E7EB', paddingBottom: '10px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <h2 style={{ color: '#1E3A8A', borderBottom: '2px solid #E5E7EB', paddingBottom: '10px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <Award size={24} /> 한울랭킹
               </div>
@@ -1267,7 +1333,22 @@ ${top3Text}`;
                 </button>
               </div>
             </h2>
-            <p style={{ color: '#6B7280', margin: '0 0 15px 0', fontSize: '0.9rem' }}>Hanultari Official Rankings • {leagueDate}</p>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', margin: '0 0 15px 0' }}>
+              <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px', fontSize: '0.9rem', color: '#374151' }}>
+                <span style={{ background: '#EFF6FF', color: '#1D4ED8', border: '1px solid #BFDBFE', padding: '2px 8px', borderRadius: '9999px', fontSize: '0.78rem', fontWeight: 'bold' }}>
+                  ATP 1년 롤링
+                </span>
+                <span>
+                  Hanultari Official Rankings • <strong>{rollingYearRange.startStr} ~ {leagueDate}</strong>
+                </span>
+                <span style={{ fontSize: '0.82rem', color: '#6B7280' }}>
+                  (반영 {rollingSessionsCount}회{expiredSessionsCount > 0 ? ` · 1년 만료 ${expiredSessionsCount}회 제외` : ''})
+                </span>
+              </div>
+              <div style={{ fontSize: '0.8rem', color: '#6B7280' }}>
+                최근 1년 동안의 리그·대회·간식 포인트가 실시간 합산되며, 1년이 경과한 날짜의 기록은 랭킹 종합에서 자동 만료됩니다.
+              </div>
+            </div>
             
             <div style={{ background: 'white', border: '1px solid #E5E7EB', borderRadius: '8px', overflowX: 'auto' }}>
               <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, textAlign: 'left', minWidth: '550px' }}>
@@ -1292,10 +1373,10 @@ ${top3Text}`;
                       승률 <ArrowUpDown size={12} style={{display:'inline', marginLeft:'2px'}}/>
                     </th>
                     <th onClick={() => handleSort('totalWins')} style={{ padding: '8px 4px', borderBottom: '2px solid #E5E7EB', width: '9%', color: '#6B7280', fontSize: '0.85rem', textAlign: 'right', cursor: 'pointer' }}>
-                      전체승 <ArrowUpDown size={12} style={{display:'inline', marginLeft:'2px'}}/>
+                      1년승 <ArrowUpDown size={12} style={{display:'inline', marginLeft:'2px'}}/>
                     </th>
                     <th onClick={() => handleSort('totalLosses')} style={{ padding: '8px 4px', borderBottom: '2px solid #E5E7EB', width: '9%', color: '#6B7280', fontSize: '0.85rem', textAlign: 'right', cursor: 'pointer' }}>
-                      전체패 <ArrowUpDown size={12} style={{display:'inline', marginLeft:'2px'}}/>
+                      1년패 <ArrowUpDown size={12} style={{display:'inline', marginLeft:'2px'}}/>
                     </th>
                     <th onClick={() => handleSort('sumPoint')} style={{ padding: '8px 4px', borderBottom: '2px solid #E5E7EB', width: '14%', color: '#6B7280', fontSize: '0.85rem', textAlign: 'right', cursor: 'pointer', fontWeight: 'bold' }}>
                       SUM <ArrowUpDown size={12} style={{display:'inline', marginLeft:'2px'}}/>
@@ -1326,7 +1407,10 @@ ${top3Text}`;
                       <tr 
                       key={member.id} 
                       className="ranking-row"
-                      onClick={() => setSelectedMember(member)}
+                      onClick={() => {
+                        setProfileScope('rolling1y');
+                        setSelectedMember(member);
+                      }}
                       style={{ transition: 'background 0.2s', cursor: 'pointer', background: 'var(--base-bg)', '--base-bg': baseBg, '--hover-bg': hoverBg } as any}
                     >
                       <td className="sticky-col sticky-td-rank" style={{ background: 'var(--base-bg)', borderBottom: '1px solid #E5E7EB', padding: '10px 2px', fontSize: '1.1rem', fontWeight: 'bold', color: '#374151', textAlign: 'center', width: '40px', minWidth: '40px' }}>
@@ -1370,7 +1454,7 @@ ${top3Text}`;
         )}
         </div>
         <div style={{ textAlign: 'right', marginTop: '20px', fontSize: '0.75rem', color: '#9CA3AF', fontWeight: 'bold' }}>
-          v1.7 (2026.08.12)
+          v1.8 (2026.12.06)
         </div>
       </div>
 
@@ -1385,9 +1469,41 @@ ${top3Text}`;
               <h3 style={{ margin: 0, fontSize: '1.2rem' }}>선수 프로필 편집</h3>
               <button onClick={() => setSelectedMember(null)} style={{ background: 'none', border: 'none', color: 'white', cursor: 'pointer' }}><X size={24} /></button>
             </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px', padding: '10px 20px 0 20px' }}>
-              <div style={{ fontSize: '0.9rem', color: '#6B7280' }}>
-                * 점수(L.Point)는 리그결과(기록)에 따라 자동으로 갱신됩니다.
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '10px', padding: '12px 20px 0 20px' }}>
+              <div style={{ fontSize: '0.82rem', color: '#6B7280' }}>
+                * {profileScope === 'rolling1y' ? `최근 1년 ATP 롤링 기준 (${rollingYearRange.startStr} ~ ${leagueDate})` : '전체 통산 누적 기록 기준'}
+              </div>
+              <div style={{ display: 'inline-flex', background: '#F3F4F6', borderRadius: '8px', padding: '2px', gap: '2px' }}>
+                <button
+                  onClick={() => setProfileScope('rolling1y')}
+                  style={{
+                    border: 'none',
+                    borderRadius: '6px',
+                    padding: '4px 8px',
+                    fontSize: '0.75rem',
+                    fontWeight: 'bold',
+                    cursor: 'pointer',
+                    background: profileScope === 'rolling1y' ? '#002865' : 'transparent',
+                    color: profileScope === 'rolling1y' ? 'white' : '#4B5563',
+                  }}
+                >
+                  최근 1년 (ATP)
+                </button>
+                <button
+                  onClick={() => setProfileScope('all')}
+                  style={{
+                    border: 'none',
+                    borderRadius: '6px',
+                    padding: '4px 8px',
+                    fontSize: '0.75rem',
+                    fontWeight: 'bold',
+                    cursor: 'pointer',
+                    background: profileScope === 'all' ? '#002865' : 'transparent',
+                    color: profileScope === 'all' ? 'white' : '#4B5563',
+                  }}
+                >
+                  전체 통산
+                </button>
               </div>
             </div>
             <div style={{ padding: '20px', maxHeight: '75vh', overflowY: 'auto' }}>
@@ -1408,15 +1524,15 @@ ${top3Text}`;
                   <div style={{ display: 'flex', gap: '6px' }}>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <label style={{ display: 'block', fontSize: '0.72rem', color: '#6B7280', marginBottom: '3px' }}>L.Point</label>
-                      <input type="number" readOnly value={(() => { const s = globalStats[selectedMember.id] || { sessionWins: 0, sessionMatches: 0 }; return s.sessionWins * 2 + s.sessionMatches * 1; })()} style={{ width: '100%', padding: '6px 4px', border: '1px solid #D1D5DB', borderRadius: '6px', fontSize: '0.9rem', background: '#F3F4F6' }} />
+                      <input type="number" readOnly value={(selectedMemberStats?.gStats.sessionWins || 0) * 2 + (selectedMemberStats?.gStats.sessionMatches || 0) * 1} style={{ width: '100%', padding: '6px 4px', border: '1px solid #D1D5DB', borderRadius: '6px', fontSize: '0.9rem', background: '#F3F4F6' }} />
                     </div>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <label style={{ display: 'block', fontSize: '0.72rem', color: '#6B7280', marginBottom: '3px' }}>R.Point</label>
-                      <input type="number" readOnly value={memberPoints[selectedMember.name]?.r || 0} style={{ width: '100%', padding: '6px 4px', border: '1px solid #D1D5DB', borderRadius: '6px', fontSize: '0.9rem', background: '#F3F4F6' }} />
+                      <input type="number" readOnly value={selectedMemberStats?.mPoints.r || 0} style={{ width: '100%', padding: '6px 4px', border: '1px solid #D1D5DB', borderRadius: '6px', fontSize: '0.9rem', background: '#F3F4F6' }} />
                     </div>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <label style={{ display: 'block', fontSize: '0.72rem', color: '#6B7280', marginBottom: '3px' }}>G.Point</label>
-                      <input type="number" readOnly value={memberPoints[selectedMember.name]?.g || 0} style={{ width: '100%', padding: '6px 4px', border: '1px solid #D1D5DB', borderRadius: '6px', fontSize: '0.9rem', background: '#F3F4F6' }} />
+                      <input type="number" readOnly value={selectedMemberStats?.mPoints.g || 0} style={{ width: '100%', padding: '6px 4px', border: '1px solid #D1D5DB', borderRadius: '6px', fontSize: '0.9rem', background: '#F3F4F6' }} />
                     </div>
                   </div>
                 </div>
@@ -1432,7 +1548,7 @@ ${top3Text}`;
                     <span style={{ fontSize: '1.2rem', fontWeight: 'bold' }}>%</span>
                     <span style={{ fontSize: '0.9rem', color: '#9CA3AF' }}>승률</span>
                   </div>
-                  <div style={{ fontSize: '0.85rem', color: '#9CA3AF' }}>리그 통산 · {selectedMemberStats?.gStats.matches || 0}경기</div>
+                  <div style={{ fontSize: '0.85rem', color: '#9CA3AF' }}>{profileScope === 'rolling1y' ? '최근 1년 (ATP)' : '리그 통산'} · {selectedMemberStats?.gStats.matches || 0}경기</div>
                 </div>
                 <div style={{ display: 'flex', height: '36px', borderRadius: '8px', overflow: 'hidden' }}>
                   <div style={{ width: `${selectedMemberStats?.gStats.matches ? Math.round((selectedMemberStats.gStats.wins / selectedMemberStats.gStats.matches) * 100) : 0}%`, background: '#D9F99D', color: '#111827', display: 'flex', alignItems: 'center', paddingLeft: '12px', fontWeight: 'bold' }}>

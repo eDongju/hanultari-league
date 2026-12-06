@@ -1,17 +1,32 @@
 import { useMemo, useState } from 'react';
 import { ArrowUpDown, BarChart2 } from 'lucide-react';
 import { ProfileImage, type Member } from '../App';
+import type { RollingYearRange } from '../utils/rankingPeriod';
 
 interface MemberStatsProps {
   allMembers: any[];
   savedSessions: Record<string, any>;
   globalStats: Record<string, any>;
   memberPoints: Record<string, { g: number, r: number }>;
+  allTimeGlobalStats?: Record<string, any>;
+  allTimeMemberPoints?: Record<string, { g: number, r: number }>;
+  rollingYearRange?: RollingYearRange;
 }
 
-export default function MemberStats({ allMembers, globalStats, memberPoints }: MemberStatsProps) {
+export default function MemberStats({
+  allMembers,
+  globalStats,
+  memberPoints,
+  allTimeGlobalStats,
+  allTimeMemberPoints,
+  rollingYearRange,
+}: MemberStatsProps) {
   const [sortKey, setSortKey] = useState<string>('attendances');
   const [sortDirection, setSortDirection] = useState<'desc' | 'asc'>('desc');
+  const [statsScope, setStatsScope] = useState<'rolling1y' | 'all'>('rolling1y');
+
+  const activeStats = statsScope === 'all' && allTimeGlobalStats ? allTimeGlobalStats : globalStats;
+  const activePoints = statsScope === 'all' && allTimeMemberPoints ? allTimeMemberPoints : memberPoints;
 
   const handleSort = (key: string) => {
     if (sortKey === key) {
@@ -35,7 +50,7 @@ export default function MemberStats({ allMembers, globalStats, memberPoints }: M
 
   const memberStatsList = useMemo(() => {
     return allMembers.map(m => {
-      const stats = globalStats[m.id] || { 
+      const stats = activeStats[m.id] || { 
         matches: 0, wins: 0, losses: 0, 
         deuceCount: 0, adCount: 0, duoStats: {}, attendances: 0, fourWinsCount: 0 
       };
@@ -63,8 +78,8 @@ export default function MemberStats({ allMembers, globalStats, memberPoints }: M
         winRate: winRate,
         fourWinsCount: stats.fourWinsCount || 0,
         bestDuo: bestDuoWins > 0 ? `${bestDuoName} (${bestDuoWins}승)` : '-',
-        rPt: memberPoints[m.name]?.r || 0,
-        gPt: memberPoints[m.name]?.g || 0,
+        rPt: activePoints[m.name]?.r || 0,
+        gPt: activePoints[m.name]?.g || 0,
         deuceCount: stats.deuceCount || 0,
         adCount: stats.adCount || 0,
         original: m as Member,
@@ -81,15 +96,54 @@ export default function MemberStats({ allMembers, globalStats, memberPoints }: M
       
       return sortDirection === 'asc' ? -result : result;
     });
-  }, [allMembers, globalStats, sortKey, sortDirection]);
+  }, [allMembers, activeStats, activePoints, sortKey, sortDirection]);
 
   return (
     <div className="content-card">
-      <h2 style={{ color: '#1E3A8A', borderBottom: '2px solid #E5E7EB', paddingBottom: '10px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <h2 style={{ color: '#1E3A8A', borderBottom: '2px solid #E5E7EB', paddingBottom: '10px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <BarChart2 size={24} /> 멤버 통계
         </div>
+        <div style={{ display: 'inline-flex', background: '#F3F4F6', borderRadius: '8px', padding: '3px', gap: '4px' }}>
+          <button
+            onClick={() => setStatsScope('rolling1y')}
+            style={{
+              border: 'none',
+              borderRadius: '6px',
+              padding: '5px 10px',
+              fontSize: '0.8rem',
+              fontWeight: 'bold',
+              cursor: 'pointer',
+              background: statsScope === 'rolling1y' ? '#1E3A8A' : 'transparent',
+              color: statsScope === 'rolling1y' ? 'white' : '#4B5563',
+            }}
+          >
+            최근 1년 (ATP)
+          </button>
+          <button
+            onClick={() => setStatsScope('all')}
+            style={{
+              border: 'none',
+              borderRadius: '6px',
+              padding: '5px 10px',
+              fontSize: '0.8rem',
+              fontWeight: 'bold',
+              cursor: 'pointer',
+              background: statsScope === 'all' ? '#1E3A8A' : 'transparent',
+              color: statsScope === 'all' ? 'white' : '#4B5563',
+            }}
+          >
+            전체 통산
+          </button>
+        </div>
       </h2>
+      {rollingYearRange && (
+        <p style={{ color: '#6B7280', margin: '0 0 12px 0', fontSize: '0.85rem' }}>
+          {statsScope === 'rolling1y'
+            ? `최근 1년 롤링 기준 (${rollingYearRange.startStr} ~ ${rollingYearRange.endStr})`
+            : '전체 누적 기록 기준 (모든 기간)'}
+        </p>
+      )}
 
       <div className="table-wrapper">
         <table>
