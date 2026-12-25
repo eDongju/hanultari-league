@@ -1360,6 +1360,9 @@ ${top3Text}`;
                     <th onClick={() => handleSort('name')} className="sticky-th-player" style={{ background: '#F9FAFB', borderBottom: '2px solid #E5E7EB', padding: '8px 4px', width: '120px', minWidth: '120px', color: '#6B7280', fontSize: '0.85rem', cursor: 'pointer', boxShadow: '2px 0 5px -2px rgba(0,0,0,0.1)' }}>
                       PLAYER <ArrowUpDown size={12} style={{display:'inline', marginLeft:'2px'}}/>
                     </th>
+                    <th onClick={() => handleSort('sumPoint')} style={{ padding: '8px 4px', borderBottom: '2px solid #E5E7EB', width: '14%', color: '#002865', fontSize: '0.85rem', textAlign: 'right', cursor: 'pointer', fontWeight: 'bold' }}>
+                      SUM <ArrowUpDown size={12} style={{display:'inline', marginLeft:'2px'}}/>
+                    </th>
                     <th onClick={() => handleSort('score')} style={{ padding: '8px 4px', borderBottom: '2px solid #E5E7EB', width: '11%', color: '#6B7280', fontSize: '0.85rem', textAlign: 'right', cursor: 'pointer' }}>
                       L.PT <ArrowUpDown size={12} style={{display:'inline', marginLeft:'2px'}}/>
                     </th>
@@ -1377,9 +1380,6 @@ ${top3Text}`;
                     </th>
                     <th onClick={() => handleSort('totalLosses')} style={{ padding: '8px 4px', borderBottom: '2px solid #E5E7EB', width: '9%', color: '#6B7280', fontSize: '0.85rem', textAlign: 'right', cursor: 'pointer' }}>
                       1년패 <ArrowUpDown size={12} style={{display:'inline', marginLeft:'2px'}}/>
-                    </th>
-                    <th onClick={() => handleSort('sumPoint')} style={{ padding: '8px 4px', borderBottom: '2px solid #E5E7EB', width: '14%', color: '#6B7280', fontSize: '0.85rem', textAlign: 'right', cursor: 'pointer', fontWeight: 'bold' }}>
-                      SUM <ArrowUpDown size={12} style={{display:'inline', marginLeft:'2px'}}/>
                     </th>
                   </tr>
                 </thead>
@@ -1424,6 +1424,9 @@ ${top3Text}`;
                           </div>
                         </div>
                       </td>
+                      <td style={{ padding: '10px 4px', borderBottom: '1px solid #E5E7EB', textAlign: 'right', fontWeight: 'bold', color: '#002865', fontSize: '1.05rem' }}>
+                        {sumPoint.toFixed(1)}
+                      </td>
                       <td style={{ padding: '10px 4px', borderBottom: '1px solid #E5E7EB', textAlign: 'right', color: '#4B5563', fontSize: '1rem', fontWeight: 'bold' }}>
                         {baseLPoint.toFixed(1)}
                       </td>
@@ -1441,9 +1444,6 @@ ${top3Text}`;
                       </td>
                       <td style={{ padding: '10px 4px', borderBottom: '1px solid #E5E7EB', textAlign: 'right', color: '#EF4444', fontSize: '0.9rem' }}>
                         {gStats.losses}패
-                      </td>
-                      <td style={{ padding: '10px 4px', borderBottom: '1px solid #E5E7EB', textAlign: 'right', fontWeight: 'bold', color: '#002865', fontSize: '1.05rem' }}>
-                        {sumPoint.toFixed(1)}
                       </td>
                     </tr>
                   )})}
