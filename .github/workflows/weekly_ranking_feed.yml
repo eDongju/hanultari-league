@@ -1,0 +1,37 @@
+name: Weekly Hanul Ranking Feed (Sunday 18:40 KST)
+
+on:
+  schedule:
+    # 매주 일요일 오후 6시 40분 KST (UTC 일요일 09:40) - 저녁 7시 갤럭시탭 자동 전송 20분 전 갱신
+    - cron: '40 9 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-ranking-feed:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 레포지토리 체크아웃
+        uses: actions/checkout@v4
+
+      - name: Node.js 환경 세팅
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: 의존성 설치
+        run: npm ci
+
+      - name: 최신 ATP 1년 롤링 랭킹 피드 생성
+        run: npx tsx scripts/generate_ranking_feed.ts --out-dir ranking_feed_out
+
+      - name: GitHub Pages(gh-pages)에 latest_ranking.txt & json 배포
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./ranking_feed_out
+          keep_files: true
+          commit_message: 'chore: weekly hanul ranking feed update'
