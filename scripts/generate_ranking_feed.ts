@@ -129,16 +129,16 @@ async function main() {
     })
     .sort((a, b) => b.sumPoint - a.sumPoint);
 
-  const top5 = ranked.slice(0, 5);
-  const medals = ['🥇 1위:', '🥈 2위:', '🥉 3위:', '4위:', '5위:'];
-  const top5Lines = top5.map((p, idx) => `${medals[idx]} ${p.name} (${p.sumPoint}점)`).join('\n');
+  const top10 = ranked.slice(0, 10);
+  const rankLabels = ['🥇 1위:', '🥈 2위:', '🥉 3위:', '4위:', '5위:', '6위:', '7위:', '8위:', '9위:', '10위:'];
+  const top10Lines = top10.map((p, idx) => `${rankLabels[idx] || `${idx + 1}위:`} ${p.name} (${p.sumPoint}점)`).join('\n');
 
   const shareUrl = 'https://edongju.github.io/hanultari-league/?tab=members';
   const shareText = `🎾 한울타리 주말리그 한울랭킹 (ATP 최근 1년)
 📅 집계 기간: ${rollingRange.startStr} ~ ${rollingRange.endStr}
 
-🏆 TOP 5 랭킹
-${top5Lines}
+🏆 TOP 10 랭킹
+${top10Lines}
 
 👉 전체 랭킹 확인하기
 ${shareUrl}`;
@@ -149,7 +149,7 @@ ${shareUrl}`;
     periodEnd: rollingRange.endStr,
     sessionsCount: Object.keys(rollingSessions).length,
     url: shareUrl,
-    top5,
+    top10,
     message: shareText,
   };
 
