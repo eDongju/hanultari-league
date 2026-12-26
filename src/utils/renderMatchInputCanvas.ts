@@ -81,20 +81,21 @@ export async function renderMatchInputCanvas(
     pointHistory,
   } = params;
 
-  const CANVAS_WIDTH = 760;
-  const PAD_X = 28;
-  const CONTENT_W = CANVAS_WIDTH - PAD_X * 2; // 704px
+  // 모바일/카카오톡에서 글씨가 크고 선명하게 보이도록 좌우 빈 공간을 최소화한 콤팩트 폭(540px)
+  const CANVAS_WIDTH = 540;
+  const PAD_X = 16;
+  const CONTENT_W = CANVAS_WIDTH - PAD_X * 2; // 508px
 
-  const TOP_PAD = 28;
+  const TOP_PAD = 22;
   const HEADER_H = 74;
-  const HEADER_BOTTOM_GAP = 20;
+  const HEADER_BOTTOM_GAP = 16;
 
-  const ROUND_PAD_Y = 14;
+  const ROUND_PAD_Y = 12;
   const ROUND_TITLE_H = 26;
-  const ROUND_TITLE_GAP = 10;
-  const MATCH_ROW_H = 62;
+  const ROUND_TITLE_GAP = 8;
+  const MATCH_ROW_H = 66;
   const MATCH_ROW_GAP = 10;
-  const ROUND_CARD_GAP = 14;
+  const ROUND_CARD_GAP = 12;
 
   let roundsHeight = 0;
   if (rounds.length === 0) {
@@ -114,10 +115,10 @@ export async function renderMatchInputCanvas(
     });
   }
 
-  const POINTS_TOP_GAP = 24;
-  const POINTS_PAD_Y = 16;
+  const POINTS_TOP_GAP = 20;
+  const POINTS_PAD_Y = 14;
   const POINTS_TITLE_H = 28;
-  const POINTS_ROW_H = 38;
+  const POINTS_ROW_H = 40;
   const POINTS_ROW_GAP = 8;
 
   let pointsSectionHeight = 0;
@@ -131,7 +132,7 @@ export async function renderMatchInputCanvas(
       Math.max(0, pointHistory.length - 1) * POINTS_ROW_GAP;
   }
 
-  const FOOTER_H = 40;
+  const FOOTER_H = 36;
   const totalHeight =
     TOP_PAD +
     HEADER_H +
@@ -140,9 +141,9 @@ export async function renderMatchInputCanvas(
     pointsSectionHeight +
     FOOTER_H;
 
-  // iOS Safari 캔버스 픽셀 메모리 한도(16,777,216px) 이하로 안전 스케일 자동 산출
+  // iOS Safari 캔버스 픽셀 메모리 한도(16,777,216px) 이하로 안전 스케일 자동 산출 (기본 3x = 1620px)
   const MAX_IOS_PIXELS = 12_000_000;
-  const desiredScale = 2.5;
+  const desiredScale = 3;
   const maxScaleByArea = Math.sqrt(MAX_IOS_PIXELS / (CANVAS_WIDTH * totalHeight));
   const maxScaleByDim = 8000 / Math.max(CANVAS_WIDTH, totalHeight);
   const scale = Math.max(
@@ -173,12 +174,12 @@ export async function renderMatchInputCanvas(
   const logoImg = await loadImage(logoSrc);
   let y = TOP_PAD;
 
-  const logoSize = 52;
-  const logoGap = 14;
+  const logoSize = 48;
+  const logoGap = 12;
   const titleText = '한울타리 주말리그 경기 결과';
-  const metaText = `📅 ${dateLabel}  ·  👥 참가 ${participantCount}명 (${bracketOption})  ·  📍 ${courtInfo}`;
+  const metaText = `📅 ${dateLabel} · 👥 ${participantCount}명(${bracketOption}) · 📍 ${courtInfo}`;
 
-  ctx.font = `800 26px ${FONT_STACK}`;
+  ctx.font = `800 25px ${FONT_STACK}`;
   const titleW = ctx.measureText(titleText).width;
   ctx.font = `600 13px ${FONT_STACK}`;
   const metaW = Math.min(CONTENT_W - logoSize - logoGap, ctx.measureText(metaText).width);
@@ -188,13 +189,13 @@ export async function renderMatchInputCanvas(
 
   if (logoImg) {
     ctx.save();
-    drawRoundedRect(ctx, headerStartX, y + 4, logoSize, logoSize, 10);
+    drawRoundedRect(ctx, headerStartX, y + 6, logoSize, logoSize, 10);
     ctx.clip();
     const imgRatio = logoImg.width / logoImg.height;
     let drawW = logoSize;
     let drawH = logoSize;
     let drawX = headerStartX;
-    let drawY = y + 4;
+    let drawY = y + 6;
     if (imgRatio > 1) {
       drawW = logoSize * imgRatio;
       drawX -= (drawW - logoSize) / 2;
@@ -209,7 +210,7 @@ export async function renderMatchInputCanvas(
   const textStartX = headerStartX + (logoImg ? logoSize + logoGap : 0);
   const maxHeaderTextW = CANVAS_WIDTH - PAD_X - textStartX;
 
-  ctx.font = `800 26px ${FONT_STACK}`;
+  ctx.font = `800 25px ${FONT_STACK}`;
   ctx.fillStyle = '#1E3A8A';
   ctx.textAlign = 'left';
   ctx.fillText(titleText, textStartX, y + 20, maxHeaderTextW);
@@ -235,7 +236,7 @@ export async function renderMatchInputCanvas(
     ctx.lineWidth = 1;
     ctx.stroke();
 
-    ctx.font = `600 15px ${FONT_STACK}`;
+    ctx.font = `600 17px ${FONT_STACK}`;
     ctx.fillStyle = '#6B7280';
     ctx.textAlign = 'center';
     ctx.fillText('선택된 대진이 없습니다.', CENTER_X, y + 32);
@@ -259,24 +260,24 @@ export async function renderMatchInputCanvas(
 
       // 라운드 제목
       let innerY = y + ROUND_PAD_Y;
-      ctx.font = `800 16px ${FONT_STACK}`;
+      ctx.font = `800 17px ${FONT_STACK}`;
       ctx.fillStyle = '#374151';
       ctx.textAlign = 'left';
-      ctx.fillText(`${round.roundNumber} 경기`, PAD_X + 16, innerY + ROUND_TITLE_H / 2);
+      ctx.fillText(`${round.roundNumber} 경기`, PAD_X + 12, innerY + ROUND_TITLE_H / 2);
 
       innerY += ROUND_TITLE_H + ROUND_TITLE_GAP;
 
-      const rowX = PAD_X + 14;
-      const rowW = CONTENT_W - 28; // 676px
+      const rowX = PAD_X + 10;
+      const rowW = CONTENT_W - 20; // 488px
       const pillW = 104;
-      const pillH = 40;
+      const pillH = 44;
       const pillX = CENTER_X - pillW / 2;
 
       round.matches.forEach((m, mIdx) => {
         const rowY = innerY;
         const rowMidY = rowY + MATCH_ROW_H / 2;
-        const line1Y = rowMidY - 12;
-        const line2Y = rowMidY + 12;
+        const line1Y = rowMidY - 13;
+        const line2Y = rowMidY + 13;
 
         // 매치 배경 박스
         drawRoundedRect(ctx, rowX, rowY, rowW, MATCH_ROW_H, 8);
@@ -284,15 +285,15 @@ export async function renderMatchInputCanvas(
         ctx.fill();
 
         // 좌측 Team 1 (우측 정렬): (A) p1 / (D) p2
-        const t1RightX = pillX - 24;
+        const t1RightX = pillX - 18;
         const drawLeftPlayer = (tag: string, name: string, lineY: number) => {
-          ctx.font = `700 16px ${FONT_STACK}`;
-          const nameW = Math.min(200, ctx.measureText(name).width);
+          ctx.font = `800 19px ${FONT_STACK}`;
+          const nameW = Math.min(130, ctx.measureText(name).width);
           ctx.fillStyle = '#0369A1';
           ctx.textAlign = 'right';
-          ctx.fillText(name, t1RightX, lineY, 200);
+          ctx.fillText(name, t1RightX, lineY, 130);
 
-          ctx.font = `600 14px ${FONT_STACK}`;
+          ctx.font = `600 15px ${FONT_STACK}`;
           ctx.fillStyle = '#6B7280';
           ctx.textAlign = 'right';
           ctx.fillText(tag, t1RightX - nameW - 5, lineY);
@@ -308,7 +309,7 @@ export async function renderMatchInputCanvas(
         if (hasScore) {
           ctx.fillStyle = '#10B981';
           ctx.fill();
-          ctx.font = `800 19px ${FONT_STACK}`;
+          ctx.font = `800 22px ${FONT_STACK}`;
           ctx.fillStyle = '#FFFFFF';
           ctx.textAlign = 'center';
           ctx.fillText(`${m.t1Score} : ${m.t2Score}`, CENTER_X, rowMidY + 0.5);
@@ -321,22 +322,22 @@ export async function renderMatchInputCanvas(
           ctx.lineWidth = 1.2;
           ctx.stroke();
           ctx.restore();
-          ctx.font = `700 14px ${FONT_STACK}`;
+          ctx.font = `700 15px ${FONT_STACK}`;
           ctx.fillStyle = '#9CA3AF';
           ctx.textAlign = 'center';
           ctx.fillText('점수 입력', CENTER_X, rowMidY);
         }
 
         // 우측 Team 2 (좌측 정렬): p3 (D) / p4 (A)
-        const t2LeftX = pillX + pillW + 24;
+        const t2LeftX = pillX + pillW + 18;
         const drawRightPlayer = (name: string, tag: string, lineY: number) => {
-          ctx.font = `700 16px ${FONT_STACK}`;
-          const nameW = Math.min(200, ctx.measureText(name).width);
+          ctx.font = `800 19px ${FONT_STACK}`;
+          const nameW = Math.min(130, ctx.measureText(name).width);
           ctx.fillStyle = '#6D28D9';
           ctx.textAlign = 'left';
-          ctx.fillText(name, t2LeftX, lineY, 200);
+          ctx.fillText(name, t2LeftX, lineY, 130);
 
-          ctx.font = `600 14px ${FONT_STACK}`;
+          ctx.font = `600 15px ${FONT_STACK}`;
           ctx.fillStyle = '#6B7280';
           ctx.textAlign = 'left';
           ctx.fillText(tag, t2LeftX + nameW + 5, lineY);
@@ -376,16 +377,16 @@ export async function renderMatchInputCanvas(
     ctx.stroke();
 
     let py = y + POINTS_PAD_Y;
-    ctx.font = `800 16px ${FONT_STACK}`;
+    ctx.font = `800 17px ${FONT_STACK}`;
     ctx.fillStyle = '#1F2937';
     ctx.textAlign = 'left';
-    ctx.fillText('🎁 일일 포인트 부여 내역', PAD_X + 16, py + POINTS_TITLE_H / 2);
+    ctx.fillText('🎁 일일 포인트 부여 내역', PAD_X + 12, py + POINTS_TITLE_H / 2);
 
     py += POINTS_TITLE_H + 10;
 
     pointHistory.forEach((entry, idx) => {
-      const itemX = PAD_X + 14;
-      const itemW = CONTENT_W - 28;
+      const itemX = PAD_X + 10;
+      const itemW = CONTENT_W - 20;
       const midY = py + POINTS_ROW_H / 2;
 
       drawRoundedRect(ctx, itemX, py, itemW, POINTS_ROW_H, 6);
@@ -395,25 +396,25 @@ export async function renderMatchInputCanvas(
       ctx.lineWidth = 1;
       ctx.stroke();
 
-      let cursorX = itemX + 14;
+      let cursorX = itemX + 12;
       ctx.textAlign = 'left';
 
       // 이름
-      ctx.font = `700 14px ${FONT_STACK}`;
+      ctx.font = `700 16px ${FONT_STACK}`;
       ctx.fillStyle = '#111827';
       ctx.fillText(entry.memberName, cursorX, midY);
       cursorX += ctx.measureText(entry.memberName).width + 6;
 
       // 타입
       const typeLabel = `(${entry.type}.Point)`;
-      ctx.font = `500 14px ${FONT_STACK}`;
+      ctx.font = `500 15px ${FONT_STACK}`;
       ctx.fillStyle = '#4B5563';
       ctx.fillText(typeLabel, cursorX, midY);
       cursorX += ctx.measureText(typeLabel).width + 8;
 
       // 점수
       const amtStr = entry.amount > 0 ? `+${entry.amount}` : String(entry.amount);
-      ctx.font = `700 14px ${FONT_STACK}`;
+      ctx.font = `800 16px ${FONT_STACK}`;
       ctx.fillStyle = entry.amount > 0 ? '#10B981' : '#EF4444';
       ctx.fillText(amtStr, cursorX, midY);
       cursorX += ctx.measureText(amtStr).width + 10;
@@ -421,9 +422,9 @@ export async function renderMatchInputCanvas(
       // 설명
       if (entry.description) {
         const descText = `- ${entry.description}`;
-        const remainW = itemX + itemW - 14 - cursorX;
+        const remainW = itemX + itemW - 12 - cursorX;
         if (remainW > 20) {
-          ctx.font = `500 13px ${FONT_STACK}`;
+          ctx.font = `500 14px ${FONT_STACK}`;
           ctx.fillStyle = '#6B7280';
           ctx.fillText(descText, cursorX, midY, remainW);
         }
@@ -437,7 +438,7 @@ export async function renderMatchInputCanvas(
   }
 
   // 5. 하단 워터마크
-  ctx.font = `600 11px ${FONT_STACK}`;
+  ctx.font = `600 12px ${FONT_STACK}`;
   ctx.fillStyle = '#9CA3AF';
   ctx.textAlign = 'center';
   ctx.fillText('HANULTARI TENNIS CLUB', CENTER_X, totalHeight - FOOTER_H / 2 + 2);
