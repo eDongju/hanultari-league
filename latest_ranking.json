@@ -1,0 +1,55 @@
+{
+  "updatedAtKst": "2026-12-26",
+  "periodStart": "2025-12-27",
+  "periodEnd": "2026-12-26",
+  "sessionsCount": 125,
+  "url": "https://edongju.github.io/hanultari-league/?tab=members",
+  "top5": [
+    {
+      "name": "박성규",
+      "lPt": 772,
+      "gPt": 18,
+      "rPt": 43,
+      "sumPoint": 833,
+      "wins": 216,
+      "losses": 124
+    },
+    {
+      "name": "이동주",
+      "lPt": 687,
+      "gPt": 28,
+      "rPt": 21,
+      "sumPoint": 736,
+      "wins": 176,
+      "losses": 159
+    },
+    {
+      "name": "정종원",
+      "lPt": 559,
+      "gPt": 15,
+      "rPt": 54,
+      "sumPoint": 628,
+      "wins": 160,
+      "losses": 78
+    },
+    {
+      "name": "김종혁",
+      "lPt": 589,
+      "gPt": 8,
+      "rPt": 27,
+      "sumPoint": 624,
+      "wins": 159,
+      "losses": 112
+    },
+    {
+      "name": "송송암",
+      "lPt": 402,
+      "gPt": 27,
+      "rPt": 31,
+      "sumPoint": 460,
+      "wins": 94,
+      "losses": 120
+    }
+  ],
+  "message": "🎾 한울타리 주말리그 한울랭킹 (ATP 최근 1년)\n📅 집계 기간: 2025-12-27 ~ 2026-12-26\n\n🏆 TOP 5 랭킹\n🥇 1위: 박성규 (833점)\n🥈 2위: 이동주 (736점)\n🥉 3위: 정종원 (628점)\n4위: 김종혁 (624점)\n5위: 송송암 (460점)\n\n👉 전체 랭킹 확인하기\nhttps://edongju.github.io/hanultari-league/?tab=members"
+}
