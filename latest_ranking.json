@@ -1,10 +1,10 @@
 {
-  "updatedAtKst": "2026-12-26",
-  "periodStart": "2025-12-27",
-  "periodEnd": "2026-12-26",
-  "sessionsCount": 125,
+  "updatedAtKst": "2026-12-27",
+  "periodStart": "2025-12-28",
+  "periodEnd": "2026-12-27",
+  "sessionsCount": 126,
   "url": "https://edongju.github.io/hanultari-league/?tab=members",
-  "top5": [
+  "top10": [
     {
       "name": "박성규",
       "lPt": 772,
@@ -25,21 +25,21 @@
     },
     {
       "name": "정종원",
-      "lPt": 559,
+      "lPt": 560,
       "gPt": 15,
       "rPt": 54,
-      "sumPoint": 628,
+      "sumPoint": 629,
       "wins": 160,
       "losses": 78
     },
     {
       "name": "김종혁",
-      "lPt": 589,
+      "lPt": 590,
       "gPt": 8,
       "rPt": 27,
-      "sumPoint": 624,
+      "sumPoint": 625,
       "wins": 159,
-      "losses": 112
+      "losses": 113
     },
     {
       "name": "송송암",
@@ -49,7 +49,52 @@
       "sumPoint": 460,
       "wins": 94,
       "losses": 120
+    },
+    {
+      "name": "정현돈",
+      "lPt": 433,
+      "gPt": 17,
+      "rPt": 0,
+      "sumPoint": 450,
+      "wins": 90,
+      "losses": 162
+    },
+    {
+      "name": "황봉연",
+      "lPt": 364,
+      "gPt": 14,
+      "rPt": 0,
+      "sumPoint": 378,
+      "wins": 69,
+      "losses": 157
+    },
+    {
+      "name": "성경훈",
+      "lPt": 334,
+      "gPt": 3,
+      "rPt": 15,
+      "sumPoint": 352,
+      "wins": 88,
+      "losses": 69
+    },
+    {
+      "name": "이서현",
+      "lPt": 317,
+      "gPt": 3,
+      "rPt": 0,
+      "sumPoint": 320,
+      "wins": 90,
+      "losses": 46
+    },
+    {
+      "name": "김영훈",
+      "lPt": 251,
+      "gPt": 5,
+      "rPt": 48,
+      "sumPoint": 304,
+      "wins": 57,
+      "losses": 80
     }
   ],
-  "message": "🎾 한울타리 주말리그 한울랭킹 (ATP 최근 1년)\n📅 집계 기간: 2025-12-27 ~ 2026-12-26\n\n🏆 TOP 5 랭킹\n🥇 1위: 박성규 (833점)\n🥈 2위: 이동주 (736점)\n🥉 3위: 정종원 (628점)\n4위: 김종혁 (624점)\n5위: 송송암 (460점)\n\n👉 전체 랭킹 확인하기\nhttps://edongju.github.io/hanultari-league/?tab=members"
+  "message": "🎾 한울타리 주말리그 한울랭킹 (ATP 최근 1년)\n📅 집계 기간: 2025-12-28 ~ 2026-12-27\n\n🏆 TOP 10 랭킹\n🥇 1위: 박성규 (833점)\n🥈 2위: 이동주 (736점)\n🥉 3위: 정종원 (629점)\n4위: 김종혁 (625점)\n5위: 송송암 (460점)\n6위: 정현돈 (450점)\n7위: 황봉연 (378점)\n8위: 성경훈 (352점)\n9위: 이서현 (320점)\n10위: 김영훈 (304점)\n\n👉 전체 랭킹 확인하기\nhttps://edongju.github.io/hanultari-league/?tab=members"
 }
