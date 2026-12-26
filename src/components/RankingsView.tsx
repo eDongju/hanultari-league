@@ -1,9 +1,9 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import combinations from '../data/combinations.json';
-import html2canvas from 'html2canvas';
 import { Camera, Medal, Share2, Check } from 'lucide-react';
 import hanulLogo from '../assets/hanul_logo.jpg';
 import ImagePreviewModal, { type ImagePreviewData } from './ImagePreviewModal';
+import { renderRankingsCanvas, type MatchRoundSummary } from '../utils/renderRankingsCanvas';
 
 const charToIndex = (c: string) => {
   if (c >= '1' && c <= '9') return parseInt(c) - 1;
@@ -51,7 +51,6 @@ export default function RankingsView({
   currentSessionDate,
   forceSave
 }: RankingsViewProps) {
-  const tableRef = useRef<HTMLDivElement>(null);
   const [isCapturing, setIsCapturing] = useState<boolean>(false);
   const [isCopiedLink, setIsCopiedLink] = useState<boolean>(false);
   const [previewImage, setPreviewImage] = useState<ImagePreviewData | null>(null);
@@ -63,151 +62,6 @@ export default function RankingsView({
     }
   };
 
-  const handleCapture = async () => {
-    if (!tableRef.current || isCapturing) return;
-    setIsCapturing(true);
-    
-    // 캡처 전 모바일 가로 스크롤 이슈를 피하기 위해 일시적으로 스크롤 컨테이너 해제
-    const scrollContainer = tableRef.current.querySelector('.ranking-scroll-container') as HTMLElement;
-    let originalOverflow = '';
-    if (scrollContainer) {
-      originalOverflow = scrollContainer.style.overflowX;
-      scrollContainer.style.overflowX = 'visible';
-    }
-
-    const printTitle = tableRef.current.querySelector('.print-title') as HTMLElement;
-    if (printTitle) {
-      printTitle.style.display = 'flex';
-    }
-
-    const printMatches = tableRef.current.querySelector('.print-matches') as HTMLElement;
-    if (printMatches) {
-      printMatches.style.display = 'block';
-    }
-
-    const originalScrollX = window.scrollX;
-    const originalScrollY = window.scrollY;
-
-    const originalWidth = tableRef.current.style.width;
-    const originalMargin = tableRef.current.style.margin;
-    
-    // 캡처 시 좌우 잘림이나 밀림 방지를 위해 너비는 넓히되 여백을 0으로 강제
-    tableRef.current.style.width = 'max-content';
-    tableRef.current.style.margin = '0';
-
-    // 스크롤을 최상단으로 옮긴 후 렌더링을 기다림 (iOS 밀림 현상 방지)
-    window.scrollTo(0, 0);
-    await new Promise(r => setTimeout(r, 200));
-
-    try {
-      const captureWidth = Math.max(760, tableRef.current.scrollWidth);
-      const canvas = await html2canvas(tableRef.current, {
-        scale: 3,
-        backgroundColor: '#ffffff',
-        useCORS: true,
-        logging: false,
-        windowWidth: captureWidth,
-        onclone: (clonedDoc) => {
-          const clonedTableContainer = clonedDoc.querySelector('.ranking-scroll-container') as HTMLElement;
-          if (clonedTableContainer) {
-            clonedTableContainer.style.overflowX = 'visible';
-            clonedTableContainer.style.width = '100%';
-          }
-          const allText = clonedDoc.querySelectorAll('*');
-          allText.forEach((el) => {
-            const htmlEl = el as HTMLElement;
-            if (htmlEl.style) {
-              (htmlEl.style as any).webkitFontSmoothing = 'antialiased';
-              htmlEl.style.textRendering = 'optimizeLegibility';
-            }
-          });
-        }
-      });
-      
-      tableRef.current.style.width = originalWidth;
-      tableRef.current.style.margin = originalMargin;
-      window.scrollTo(originalScrollX, originalScrollY);
-
-      if (printTitle) {
-        printTitle.style.display = 'none';
-      }
-      if (printMatches) {
-        printMatches.style.display = 'none';
-      }
-      if (scrollContainer) {
-        scrollContainer.style.overflowX = originalOverflow;
-      }
-      const today = new Date();
-      const dateStr = new Date(today.getTime() - (today.getTimezoneOffset() * 60000)).toISOString().split('T')[0];
-      const filename = `한울타리_경기결과_${dateStr}.png`;
-
-      canvas.toBlob(async (blob) => {
-        setIsCapturing(false);
-        if (!blob) {
-          alert('이미지 생성에 실패했습니다.');
-          return;
-        }
-
-        const isAndroid = /Android/i.test(navigator.userAgent);
-        const isKakao = /KAKAOTALK/i.test(navigator.userAgent);
-        const imageUrl = URL.createObjectURL(blob);
-
-        // 1. 안드로이드 및 카카오톡 인앱 브라우저: 이미지 저장 화면(모달) 표시
-        if (isAndroid || isKakao) {
-          setPreviewImage({ url: imageUrl, blob, filename });
-          return;
-        }
-
-        // 2. iOS 등 Web Share API 지원 환경
-        if (navigator.share && navigator.canShare) {
-          const file = new File([blob], filename, { type: 'image/png' });
-          if (navigator.canShare({ files: [file] })) {
-            try {
-              await navigator.share({
-                files: [file],
-                title: '한울타리 주말리그 결과',
-              });
-              URL.revokeObjectURL(imageUrl);
-              return; // 성공 시 종료
-            } catch (err: any) {
-              if (err.name !== 'AbortError') {
-                console.log('Share API cancelled or failed:', err);
-              }
-              // 실패 시 아래 fallback으로 이동
-            }
-          }
-        }
-
-        // 3. 데스크톱 등 일반 다운로드 (Fallback)
-        const link = document.createElement('a');
-        link.href = imageUrl;
-        link.download = filename;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        URL.revokeObjectURL(imageUrl);
-      }, 'image/png');
-      
-    } catch (err) {
-      console.error('Failed to capture image', err);
-      setIsCapturing(false);
-      // 에러 발생 시에도 복구
-      tableRef.current.style.width = originalWidth;
-      window.scrollTo(originalScrollX, originalScrollY);
-
-      if (printTitle) {
-        printTitle.style.display = 'none';
-      }
-      if (printMatches) {
-        printMatches.style.display = 'none';
-      }
-      if (scrollContainer) {
-        scrollContainer.style.overflowX = originalOverflow;
-      }
-      alert('이미지 저장 중 오류가 발생했습니다.');
-    }
-  };
-  
   const stats = useMemo(() => {
     // 1. 기초 스탯 초기화 (참가 멤버 및 오버라이드된 멤버 모두 포함)
     const playerStatsMap: Record<string, PlayerStats> = {};
@@ -316,7 +170,155 @@ export default function RankingsView({
     });
 
     return sortedStats;
-  }, [participatingMembers, bracketOption, matchScores]);
+  }, [allMembers, participatingMembers, bracketOption, matchScores, matchOverrides]);
+
+  const scoredRounds = useMemo<MatchRoundSummary[]>(() => {
+    let currentCombinations = [...((combinations as Record<string, string[]>)[bracketOption] || [])];
+    const maxMatchIdx = Math.max(-1, ...Object.keys(matchScores).map(k => parseInt(k.split('-')[0], 10)));
+    if (maxMatchIdx >= currentCombinations.length) {
+      const padCount = maxMatchIdx - currentCombinations.length + 1;
+      for (let i = 0; i < padCount; i++) {
+        currentCombinations.push('1234');
+      }
+    }
+
+    const getPlayerName = (pId: string | undefined, fallbackStr: string) => {
+      const member = allMembers.find(m => m.id === pId);
+      return member ? member.name : fallbackStr;
+    };
+
+    const rounds: MatchRoundSummary[] = [];
+
+    currentCombinations.forEach((matchStr, matchIdx) => {
+      const matchesInRound: string[] = [];
+      for (let i = 0; i < matchStr.length; i += 4) {
+        const sub = matchStr.slice(i, i + 4);
+        if (sub.length === 4) matchesInRound.push(sub);
+      }
+
+      const items = matchesInRound
+        .map((mStr, idx) => {
+          const matchId = `${matchIdx}-${idx}`;
+          const score = matchScores[matchId];
+          if (!score || (score.t1 === '' && score.t2 === '')) return null;
+
+          const p1 = participatingMembers[charToIndex(mStr[0])];
+          const p2 = participatingMembers[charToIndex(mStr[1])];
+          const p3 = participatingMembers[charToIndex(mStr[2])];
+          const p4 = participatingMembers[charToIndex(mStr[3])];
+
+          const p1Id = matchOverrides[matchId]?.[0] || p1?.id;
+          const p2Id = matchOverrides[matchId]?.[1] || p2?.id;
+          const p3Id = matchOverrides[matchId]?.[2] || p3?.id;
+          const p4Id = matchOverrides[matchId]?.[3] || p4?.id;
+
+          const p1NameStr = getPlayerName(p1Id, p1 ? p1.name : `선수${charToIndex(mStr[0]) + 1}`);
+          const p2NameStr = getPlayerName(p2Id, p2 ? p2.name : `선수${charToIndex(mStr[1]) + 1}`);
+          const p3NameStr = getPlayerName(p3Id, p3 ? p3.name : `선수${charToIndex(mStr[2]) + 1}`);
+          const p4NameStr = getPlayerName(p4Id, p4 ? p4.name : `선수${charToIndex(mStr[3]) + 1}`);
+
+          return {
+            t1Names: `${p1NameStr}, ${p2NameStr}`,
+            t2Names: `${p3NameStr}, ${p4NameStr}`,
+            t1Score: score.t1,
+            t2Score: score.t2,
+            s1: parseInt(score.t1) || 0,
+            s2: parseInt(score.t2) || 0,
+          };
+        })
+        .filter((item): item is NonNullable<typeof item> => item !== null);
+
+      if (items.length > 0) {
+        rounds.push({ roundNumber: matchIdx + 1, matches: items });
+      }
+    });
+
+    return rounds;
+  }, [allMembers, participatingMembers, bracketOption, matchScores, matchOverrides]);
+
+  const handleCapture = async () => {
+    if (isCapturing) return;
+    setIsCapturing(true);
+
+    try {
+      const today = new Date();
+      const fallbackDate = new Date(today.getTime() - (today.getTimezoneOffset() * 60000)).toISOString().split('T')[0];
+      const dateStr = currentSessionDate || fallbackDate;
+      const courtLabel = courtName
+        ? `${courtName} - ${courtType} (${courtEnv})`
+        : `${courtType} (${courtEnv})`;
+
+      // iOS Safari html2canvas 좌표 밀림 원천 차단: 순수 Canvas 2D 직접 렌더링
+      const canvas = await renderRankingsCanvas({
+        logoSrc: hanulLogo,
+        dateStr,
+        courtLabel,
+        stats,
+        rounds: scoredRounds,
+      });
+
+      const filename = `한울타리_경기결과_${dateStr}.png`;
+
+      canvas.toBlob(async (blob) => {
+        setIsCapturing(false);
+        if (!blob) {
+          alert('이미지 생성에 실패했습니다.');
+          return;
+        }
+
+        const isAndroid = /Android/i.test(navigator.userAgent);
+        const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+        const isKakao = /KAKAOTALK/i.test(navigator.userAgent);
+        const imageUrl = URL.createObjectURL(blob);
+
+        // 1. 안드로이드 및 카카오톡 인앱 브라우저: 이미지 저장 화면(모달) 표시
+        if (isAndroid || isKakao) {
+          setPreviewImage({ url: imageUrl, blob, filename });
+          return;
+        }
+
+        // 2. iOS 등 Web Share API 지원 환경
+        if (navigator.share && navigator.canShare) {
+          const file = new File([blob], filename, { type: 'image/png' });
+          if (navigator.canShare({ files: [file] })) {
+            try {
+              await navigator.share({
+                files: [file],
+                title: '한울타리 주말리그 결과',
+              });
+              URL.revokeObjectURL(imageUrl);
+              return;
+            } catch (err: any) {
+              if (err?.name === 'AbortError') {
+                URL.revokeObjectURL(imageUrl);
+                return;
+              }
+              console.log('Share API failed:', err);
+            }
+          }
+        }
+
+        // 3. iOS에서 Share API 미지원/실패 시 이미지 미리보기 모달로 저장 안내
+        if (isIOS) {
+          setPreviewImage({ url: imageUrl, blob, filename });
+          return;
+        }
+
+        // 4. 데스크톱 등 일반 다운로드 (Fallback)
+        const link = document.createElement('a');
+        link.href = imageUrl;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(imageUrl);
+      }, 'image/png');
+    } catch (err) {
+      console.error('Failed to capture image', err);
+      setIsCapturing(false);
+      alert('이미지 저장 중 오류가 발생했습니다.');
+    }
+  };
 
   const handleShareLink = async () => {
     // 공유 전 최신 대진표 및 설정 내용을 즉시 클라우드에 강제 저장
@@ -436,12 +438,8 @@ ${shareUrl}`;
       </div>
       <p style={{ color: '#6B7280', marginBottom: '20px' }}>현재까지 입력된 점수를 바탕으로 실시간 순위가 자동 계산됩니다.</p>
       
-      <div ref={tableRef} style={{ background: 'white', padding: '10px' }}>
+      <div style={{ background: 'white', padding: '10px' }}>
         <div style={{ display: 'flex', flexDirection: 'column', marginBottom: '10px' }}>
-          <div className="print-title" style={{ display: 'none', alignItems: 'center', justifyContent: 'center', gap: '15px', padding: '15px 0 25px 0' }}>
-            <img src={hanulLogo} alt="Hanul Logo" style={{ height: '50px', flexShrink: 0, borderRadius: '8px', objectFit: 'cover' }} />
-            <h1 style={{ margin: 0, color: '#1E3A8A', fontSize: '2.4rem', fontWeight: '800' }}>한울타리 주말리그</h1>
-          </div>
           <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
             <div style={{ fontSize: '0.9rem', color: '#4B5563', fontWeight: 'bold', background: '#F3F4F6', padding: '6px 12px', borderRadius: '4px' }}>
               {courtName ? `${courtName} - ${courtType} (${courtEnv})` : `${courtType} (${courtEnv})`}
@@ -496,89 +494,6 @@ ${shareUrl}`;
           </table>
         </div>
       )}
-
-      {/* 캡처용 경기 결과 요약 (평소엔 숨김, 캡처 시에만 표시) */}
-      <div className="print-matches" style={{ display: 'none', marginTop: '30px' }}>
-        <h3 style={{ borderBottom: '2px solid #E5E7EB', paddingBottom: '10px', color: '#1E3A8A' }}>경기 결과 요약</h3>
-        
-        {(() => {
-          let currentCombinations = [...((combinations as Record<string, string[]>)[bracketOption] || [])];
-          const maxMatchIdx = Math.max(-1, ...Object.keys(matchScores).map(k => parseInt(k.split('-')[0], 10)));
-          if (maxMatchIdx >= currentCombinations.length) {
-            const padCount = maxMatchIdx - currentCombinations.length + 1;
-            for (let i = 0; i < padCount; i++) {
-              currentCombinations.push("1234");
-            }
-          }
-
-          return currentCombinations.map((matchStr, matchIdx) => {
-            const matchesInRound = [];
-            for (let i = 0; i < matchStr.length; i += 4) {
-              const sub = matchStr.slice(i, i + 4);
-              if (sub.length === 4) matchesInRound.push(sub);
-            }
-
-            const hasAnyScore = matchesInRound.some((_, idx) => {
-              const matchId = `${matchIdx}-${idx}`;
-              const s = matchScores[matchId];
-              return s && (s.t1 !== '' || s.t2 !== '');
-            });
-            if (!hasAnyScore) return null;
-
-            return (
-              <div key={matchIdx} style={{ marginBottom: '15px' }}>
-                <h4 style={{ margin: '0 0 8px 0', color: '#374151', fontSize: '1.1rem' }}>{matchIdx + 1} 경기</h4>
-                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px' }}>
-                  {matchesInRound.map((mStr, idx) => {
-                    const matchId = `${matchIdx}-${idx}`;
-                    const score = matchScores[matchId] || { t1: '', t2: '' };
-                    if (score.t1 === '' && score.t2 === '') return null;
-
-                    const p1 = participatingMembers[charToIndex(mStr[0])];
-                    const p2 = participatingMembers[charToIndex(mStr[1])];
-                    const p3 = participatingMembers[charToIndex(mStr[2])];
-                    const p4 = participatingMembers[charToIndex(mStr[3])];
-                    
-                    const p1Id = matchOverrides[matchId]?.[0] || p1?.id;
-                    const p2Id = matchOverrides[matchId]?.[1] || p2?.id;
-                    const p3Id = matchOverrides[matchId]?.[2] || p3?.id;
-                    const p4Id = matchOverrides[matchId]?.[3] || p4?.id;
-
-                    const getPlayerName = (pId: string | undefined, fallbackStr: string) => {
-                      const member = allMembers.find(m => m.id === pId);
-                      return member ? member.name : fallbackStr;
-                    };
-
-                    const p1NameStr = getPlayerName(p1Id, p1 ? p1.name : `선수${charToIndex(mStr[0]) + 1}`);
-                    const p2NameStr = getPlayerName(p2Id, p2 ? p2.name : `선수${charToIndex(mStr[1]) + 1}`);
-                    const p3NameStr = getPlayerName(p3Id, p3 ? p3.name : `선수${charToIndex(mStr[2]) + 1}`);
-                    const p4NameStr = getPlayerName(p4Id, p4 ? p4.name : `선수${charToIndex(mStr[3]) + 1}`);
-
-                    const s1 = parseInt(score.t1) || 0;
-                    const s2 = parseInt(score.t2) || 0;
-
-                    return (
-                      <div key={idx} style={{ display: 'inline-flex', justifyContent: 'center', alignItems: 'center', background: '#F9FAFB', padding: '8px 20px', borderRadius: '6px', border: '1px solid #E5E7EB', margin: '0 auto' }}>
-                        <div style={{ textAlign: 'right', fontWeight: 'bold', color: '#0369A1' }}>
-                          {p1NameStr}, {p2NameStr}
-                        </div>
-                        <div style={{ padding: '0 15px', fontWeight: 'bold', fontSize: '1.2rem', color: '#1F2937' }}>
-                          <span style={{ color: s1 > s2 ? '#10B981' : '#4B5563' }}>{score.t1}</span>
-                          <span style={{ margin: '0 8px', color: '#9CA3AF' }}>:</span>
-                          <span style={{ color: s2 > s1 ? '#10B981' : '#4B5563' }}>{score.t2}</span>
-                        </div>
-                        <div style={{ textAlign: 'left', fontWeight: 'bold', color: '#6D28D9' }}>
-                          {p3NameStr}, {p4NameStr}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            );
-          });
-        })()}
-      </div>
 
       </div>
 

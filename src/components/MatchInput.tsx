@@ -158,12 +158,19 @@ ${shareUrl}`;
     const CAPTURE_WIDTH = 760;
 
     try {
-      // 모바일 기기에서도 고정 너비(760px) 기준 3배수(2280px) 초고해상도로 렌더링
+      // iOS Safari 캔버스 픽셀 한도(16.7MP) 초과 및 스크롤 오프셋 밀림 방지
+      const estimatedH = Math.max(800, contentRef.current.scrollHeight);
+      const maxScaleByArea = Math.sqrt(12_000_000 / (CAPTURE_WIDTH * estimatedH));
+      const safeScale = Math.max(1.2, Math.min(2.5, Number(maxScaleByArea.toFixed(2))));
+
+      // 모바일 기기에서도 고정 너비(760px) 기준 안전 고해상도로 렌더링
       const canvas = await html2canvas(contentRef.current, {
-        scale: 3,
+        scale: safeScale,
         backgroundColor: '#ffffff',
         useCORS: true,
         logging: false,
+        scrollX: 0,
+        scrollY: 0,
         windowWidth: CAPTURE_WIDTH,
         onclone: (clonedDoc) => {
           // 1. 헤더 전환: 저장용 고화질 헤더 표시, 앱 상단 헤더 숨김
