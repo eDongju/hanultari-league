@@ -1,9 +1,9 @@
 import { useState, useEffect, useRef } from 'react';
 import { ArrowUpDown, Edit, CheckCircle, Trash2, Camera, Share2, Check } from 'lucide-react';
-import html2canvas from 'html2canvas';
 import combinations from '../data/combinations.json';
 import ImagePreviewModal, { type ImagePreviewData } from './ImagePreviewModal';
 import hanulLogo from '../assets/hanul_logo.jpg';
+import { renderMatchInputCanvas, type MatchInputCanvasRound } from '../utils/renderMatchInputCanvas';
 
 const charToIndex = (c: string) => {
   if (c >= '1' && c <= '9') return parseInt(c) - 1;
@@ -12,6 +12,7 @@ const charToIndex = (c: string) => {
 
 interface MatchInputProps {
   currentSessionId?: string | null;
+  currentSessionDate?: string;
   allMembers: any[];
   participatingMembers: any[];
   bracketOption: string;
@@ -32,13 +33,12 @@ interface MatchInputProps {
   forceSave?: () => void;
 }
 
-export default function MatchInput({ currentSessionId, allMembers, participatingMembers, bracketOption, matchScores, setMatchScores, matchOverrides, setMatchOverrides, courtName, setCourtName, courtType, setCourtType, courtEnv, setCourtEnv, pointHistory, setPointHistory, isFinished = false, setIsFinished, forceSave }: MatchInputProps) {
+export default function MatchInput({ currentSessionId, currentSessionDate, allMembers, participatingMembers, bracketOption, matchScores, setMatchScores, matchOverrides, setMatchOverrides, courtName, setCourtName, courtType, setCourtType, courtEnv, setCourtEnv, pointHistory, setPointHistory, isFinished = false, setIsFinished, forceSave }: MatchInputProps) {
   
   const [editModes, setEditModes] = useState<Record<string, boolean>>({});
   const [scoreModal, setScoreModal] = useState<{ matchId: string, t1Name: string, t2Name: string } | null>(null);
   const activeMatchIdRef = useRef<string | null>(null);
   const savedScrollYRef = useRef<number | null>(null);
-  const contentRef = useRef<HTMLDivElement>(null);
   const [isCapturing, setIsCapturing] = useState(false);
   const [previewImage, setPreviewImage] = useState<ImagePreviewData | null>(null);
   const [isCopiedLink, setIsCopiedLink] = useState(false);
@@ -145,88 +145,75 @@ ${shareUrl}`;
   };
 
   const handleDownloadImage = async () => {
-    if (!contentRef.current || isCapturing) return;
+    if (isCapturing) return;
     setIsCapturing(true);
 
-    const originalScrollX = window.scrollX;
-    const originalScrollY = window.scrollY;
-
-    // 스크롤을 최상단으로 옮긴 후 렌더링 대기 (모바일 밀림 현상 방지)
-    window.scrollTo(0, 0);
-    await new Promise(r => setTimeout(r, 200));
-
-    const CAPTURE_WIDTH = 760;
-
     try {
-      // iOS Safari 캔버스 픽셀 한도(16.7MP) 초과 및 스크롤 오프셋 밀림 방지
-      const estimatedH = Math.max(800, contentRef.current.scrollHeight);
-      const maxScaleByArea = Math.sqrt(12_000_000 / (CAPTURE_WIDTH * estimatedH));
-      const safeScale = Math.max(1.2, Math.min(2.5, Number(maxScaleByArea.toFixed(2))));
+      const today = new Date();
+      const fallbackDate = new Date(today.getTime() - (today.getTimezoneOffset() * 60000)).toISOString().split('T')[0];
+      const dateStr = currentSessionDate || fallbackDate;
 
-      // 모바일 기기에서도 고정 너비(760px) 기준 안전 고해상도로 렌더링
-      const canvas = await html2canvas(contentRef.current, {
-        scale: safeScale,
-        backgroundColor: '#ffffff',
-        useCORS: true,
-        logging: false,
-        scrollX: 0,
-        scrollY: 0,
-        windowWidth: CAPTURE_WIDTH,
-        onclone: (clonedDoc) => {
-          // 1. 헤더 전환: 저장용 고화질 헤더 표시, 앱 상단 헤더 숨김
-          const printTitle = clonedDoc.querySelector('.match-print-title') as HTMLElement;
-          if (printTitle) printTitle.style.display = 'flex';
+      let dateLabel = '';
+      const parts = dateStr.split('-');
+      if (parts.length === 3) {
+        const dObj = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
+        dateLabel = dObj.toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'short' });
+      } else {
+        dateLabel = today.toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'short' });
+      }
 
-          const appHeader = clonedDoc.querySelector('.match-app-header') as HTMLElement;
-          if (appHeader) appHeader.style.display = 'none';
+      const courtInfo = courtName ? `${courtName} (${courtType}, ${courtEnv})` : `${courtType} (${courtEnv})`;
 
-          // 2. 포인트 내역이 비어있으면 포인트 섹션 전체 숨기기
-          const pointSection = clonedDoc.querySelector('.match-point-section') as HTMLElement;
-          if (pointSection && (!pointHistory || pointHistory.length === 0)) {
-            pointSection.style.display = 'none';
-          }
+      const getPlayerName = (pId: string | undefined, fallbackStr: string) => {
+        const member = allMembers.find(m => m.id === pId);
+        return member ? member.name : fallbackStr;
+      };
 
-          // 3. 캡처 대상 컨테이너를 가로 760px 고정으로 설정하여 모바일에서도 데스크톱 비율로 정돈
-          const clonedCard = clonedDoc.querySelector('.match-input-container') as HTMLElement || clonedDoc.querySelector('.content-card') as HTMLElement;
-          if (clonedCard) {
-            clonedCard.style.width = `${CAPTURE_WIDTH}px`;
-            clonedCard.style.maxWidth = `${CAPTURE_WIDTH}px`;
-            clonedCard.style.minWidth = `${CAPTURE_WIDTH}px`;
-            clonedCard.style.margin = '0 auto';
-            clonedCard.style.padding = '20px';
-            clonedCard.style.boxSizing = 'border-box';
-            clonedCard.style.background = '#ffffff';
-          }
-
-          if (clonedDoc.body) {
-            clonedDoc.body.style.width = `${CAPTURE_WIDTH}px`;
-            clonedDoc.body.style.minWidth = `${CAPTURE_WIDTH}px`;
-          }
-
-          // 4. 점수 버튼 투명도 복원 (마감 상태에서도 선명한 그린으로 표시)
-          const scoreBtns = clonedDoc.querySelectorAll('button');
-          scoreBtns.forEach((btn) => {
-            if (btn.style && btn.style.opacity) {
-              btn.style.opacity = '1';
-            }
-          });
-
-          // 5. 텍스트 안티앨리어싱
-          const allTextElements = clonedDoc.querySelectorAll('*');
-          allTextElements.forEach((el) => {
-            const htmlEl = el as HTMLElement;
-            if (htmlEl.style) {
-              (htmlEl.style as any).webkitFontSmoothing = 'antialiased';
-              htmlEl.style.textRendering = 'optimizeLegibility';
-            }
-          });
+      const rounds: MatchInputCanvasRound[] = currentCombinations.map((matchStr, matchIdx) => {
+        const matchesInRound: string[] = [];
+        for (let i = 0; i < matchStr.length; i += 4) {
+          const sub = matchStr.slice(i, i + 4);
+          if (sub.length === 4) matchesInRound.push(sub);
         }
+
+        const matches = matchesInRound.map((mStr, idx) => {
+          const matchId = `${matchIdx}-${idx}`;
+          const p1 = participatingMembers[charToIndex(mStr[0])];
+          const p2 = participatingMembers[charToIndex(mStr[1])];
+          const p3 = participatingMembers[charToIndex(mStr[2])];
+          const p4 = participatingMembers[charToIndex(mStr[3])];
+
+          const p1Id = matchOverrides[matchId]?.[0] || p1?.id;
+          const p2Id = matchOverrides[matchId]?.[1] || p2?.id;
+          const p3Id = matchOverrides[matchId]?.[2] || p3?.id;
+          const p4Id = matchOverrides[matchId]?.[3] || p4?.id;
+
+          const score = matchScores[matchId] || { t1: '', t2: '' };
+
+          return {
+            p1Name: getPlayerName(p1Id, p1 ? p1.name : `선수${charToIndex(mStr[0]) + 1}`),
+            p2Name: getPlayerName(p2Id, p2 ? p2.name : `선수${charToIndex(mStr[1]) + 1}`),
+            p3Name: getPlayerName(p3Id, p3 ? p3.name : `선수${charToIndex(mStr[2]) + 1}`),
+            p4Name: getPlayerName(p4Id, p4 ? p4.name : `선수${charToIndex(mStr[3]) + 1}`),
+            t1Score: score.t1,
+            t2Score: score.t2,
+          };
+        });
+
+        return { roundNumber: matchIdx + 1, matches };
       });
 
-      window.scrollTo(originalScrollX, originalScrollY);
+      // iOS Safari html2canvas 좌표 밀림 원천 차단: 순수 Canvas 2D 직접 렌더링
+      const canvas = await renderMatchInputCanvas({
+        logoSrc: hanulLogo,
+        dateLabel,
+        participantCount: participatingMembers.filter(Boolean).length,
+        bracketOption,
+        courtInfo,
+        rounds,
+        pointHistory: pointHistory || [],
+      });
 
-      const today = new Date();
-      const dateStr = new Date(today.getTime() - (today.getTimezoneOffset() * 60000)).toISOString().split('T')[0];
       const filename = `한울타리_결과입력_${dateStr}.png`;
 
       canvas.toBlob(async (blob) => {
@@ -237,6 +224,7 @@ ${shareUrl}`;
         }
 
         const isAndroid = /Android/i.test(navigator.userAgent);
+        const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
         const isKakao = /KAKAOTALK/i.test(navigator.userAgent);
         const imageUrl = URL.createObjectURL(blob);
 
@@ -258,14 +246,22 @@ ${shareUrl}`;
               URL.revokeObjectURL(imageUrl);
               return;
             } catch (err: any) {
-              if (err?.name !== 'AbortError') {
-                console.log('Share API cancelled or failed:', err);
+              if (err?.name === 'AbortError') {
+                URL.revokeObjectURL(imageUrl);
+                return;
               }
+              console.log('Share API failed:', err);
             }
           }
         }
 
-        // 3. 데스크톱 등 일반 다운로드 (Fallback)
+        // 3. iOS에서 Share API 미지원/실패 시 이미지 미리보기 모달로 저장 안내
+        if (isIOS) {
+          setPreviewImage({ url: imageUrl, blob, filename });
+          return;
+        }
+
+        // 4. 데스크톱 등 일반 다운로드 (Fallback)
         const link = document.createElement('a');
         link.href = imageUrl;
         link.download = filename;
@@ -276,7 +272,6 @@ ${shareUrl}`;
       }, 'image/png');
     } catch (error) {
       setIsCapturing(false);
-      window.scrollTo(originalScrollX, originalScrollY);
       console.error('Failed to generate image', error);
       alert('이미지 생성에 실패했습니다.');
     }
@@ -441,22 +436,7 @@ ${shareUrl}`;
   };
 
   return (
-    <div className="content-card match-input-container" ref={contentRef}>
-      {/* 캡처/저장용 고화질 상단 헤더 */}
-      <div className="match-print-title" style={{ display: 'none', alignItems: 'center', justifyContent: 'center', gap: '15px', padding: '10px 0 16px 0', borderBottom: '2px solid #E5E7EB', marginBottom: '16px' }}>
-        <img src={hanulLogo} alt="Hanul Logo" style={{ height: '48px', flexShrink: 0, borderRadius: '8px', objectFit: 'cover' }} />
-        <div>
-          <h1 style={{ margin: 0, color: '#1E3A8A', fontSize: '1.6rem', fontWeight: '800' }}>한울타리 주말리그 경기 결과</h1>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '6px', fontSize: '0.9rem', color: '#4B5563', flexWrap: 'wrap' }}>
-            <span>📅 {new Date().toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'short' })}</span>
-            <span>·</span>
-            <span>👥 참가 {participatingMembers.filter(Boolean).length}명 ({bracketOption})</span>
-            <span>·</span>
-            <span style={{ fontWeight: '600', color: '#1E40AF' }}>📍 {courtName ? `${courtName} (${courtType}, ${courtEnv})` : `${courtType} (${courtEnv})`}</span>
-          </div>
-        </div>
-      </div>
-
+    <div className="content-card match-input-container">
       {/* 웹 화면용 상단 헤더 */}
       <div className="match-app-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '2px solid #E5E7EB', paddingBottom: '10px', marginBottom: '20px' }}>
         <h2 style={{ color: '#1E3A8A', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>

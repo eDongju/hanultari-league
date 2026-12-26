@@ -1234,6 +1234,7 @@ ${top3Text}`;
             {isReadOnly && <div style={{ padding: '10px', background: '#FEE2E2', color: '#991B1B', textAlign: 'center', fontWeight: 'bold', marginBottom: '15px', borderRadius: '8px' }}>⚠️ 7일이 지난 리그는 읽기 전용입니다. (수정 불가)</div>}
             <MatchInput 
               currentSessionId={currentSessionId}
+              currentSessionDate={currentSessionDate}
               allMembers={allMembers}
               participatingMembers={participatingMembers}
               bracketOption={bracketOption}
