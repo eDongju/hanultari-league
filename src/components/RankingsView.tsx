@@ -4,6 +4,7 @@ import { Camera, Medal, Share2, Check } from 'lucide-react';
 import hanulLogo from '../assets/hanul_logo.jpg';
 import ImagePreviewModal, { type ImagePreviewData } from './ImagePreviewModal';
 import { renderRankingsCanvas, type MatchRoundSummary } from '../utils/renderRankingsCanvas';
+import { saveOrShareCanvasImage } from '../utils/saveCanvasImage';
 
 const charToIndex = (c: string) => {
   if (c >= '1' && c <= '9') return parseInt(c) - 1;
@@ -257,62 +258,13 @@ export default function RankingsView({
         rounds: scoredRounds,
       });
 
-      const filename = `한울타리_경기결과_${dateStr}.png`;
-
-      canvas.toBlob(async (blob) => {
-        setIsCapturing(false);
-        if (!blob) {
-          alert('이미지 생성에 실패했습니다.');
-          return;
-        }
-
-        const isAndroid = /Android/i.test(navigator.userAgent);
-        const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
-        const isKakao = /KAKAOTALK/i.test(navigator.userAgent);
-        const imageUrl = URL.createObjectURL(blob);
-
-        // 1. 안드로이드 및 카카오톡 인앱 브라우저: 이미지 저장 화면(모달) 표시
-        if (isAndroid || isKakao) {
-          setPreviewImage({ url: imageUrl, blob, filename });
-          return;
-        }
-
-        // 2. iOS 등 Web Share API 지원 환경
-        if (navigator.share && navigator.canShare) {
-          const file = new File([blob], filename, { type: 'image/png' });
-          if (navigator.canShare({ files: [file] })) {
-            try {
-              await navigator.share({
-                files: [file],
-                title: '한울타리 주말리그 결과',
-              });
-              URL.revokeObjectURL(imageUrl);
-              return;
-            } catch (err: any) {
-              if (err?.name === 'AbortError') {
-                URL.revokeObjectURL(imageUrl);
-                return;
-              }
-              console.log('Share API failed:', err);
-            }
-          }
-        }
-
-        // 3. iOS에서 Share API 미지원/실패 시 이미지 미리보기 모달로 저장 안내
-        if (isIOS) {
-          setPreviewImage({ url: imageUrl, blob, filename });
-          return;
-        }
-
-        // 4. 데스크톱 등 일반 다운로드 (Fallback)
-        const link = document.createElement('a');
-        link.href = imageUrl;
-        link.download = filename;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        URL.revokeObjectURL(imageUrl);
-      }, 'image/png');
+      await saveOrShareCanvasImage({
+        canvas,
+        filenameBase: `한울타리_경기결과_${dateStr}`,
+        shareTitle: '한울타리 주말리그 결과',
+        onShowPreview: setPreviewImage,
+      });
+      setIsCapturing(false);
     } catch (err) {
       console.error('Failed to capture image', err);
       setIsCapturing(false);

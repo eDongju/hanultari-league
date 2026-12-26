@@ -1,9 +1,12 @@
-import { Camera, Download, Share2, X } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { Camera, Download, Share2, X, CheckCircle } from 'lucide-react';
 
 export interface ImagePreviewData {
   url: string;
+  dataUrl?: string;
   blob: Blob;
   filename: string;
+  mimeType?: string;
 }
 
 interface ImagePreviewModalProps {
@@ -19,7 +22,30 @@ export default function ImagePreviewModal({
   title = '이미지 저장',
   shareTitle = '한울타리'
 }: ImagePreviewModalProps) {
+  const [savedNotice, setSavedNotice] = useState(false);
+
+  useEffect(() => {
+    setSavedNotice(false);
+  }, [preview]);
+
   if (!preview) return null;
+
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+  const isAndroid = /Android/i.test(ua);
+  const isKakao = /KAKAOTALK/i.test(ua);
+  const mimeType = preview.mimeType || 'image/jpeg';
+
+  const canNativeShare = (() => {
+    if (typeof navigator === 'undefined' || !navigator.share || !navigator.canShare) {
+      return false;
+    }
+    try {
+      const testFile = new File([preview.blob], preview.filename, { type: mimeType });
+      return navigator.canShare({ files: [testFile] });
+    } catch {
+      return false;
+    }
+  })();
 
   const handleDownloadDirect = () => {
     const link = document.createElement('a');
@@ -28,11 +54,12 @@ export default function ImagePreviewModal({
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    setSavedNotice(true);
   };
 
   const handleShare = async () => {
     if (typeof navigator !== 'undefined' && navigator.share && navigator.canShare) {
-      const file = new File([preview.blob], preview.filename, { type: 'image/png' });
+      const file = new File([preview.blob], preview.filename, { type: mimeType });
       if (navigator.canShare({ files: [file] })) {
         try {
           await navigator.share({
@@ -117,24 +144,72 @@ export default function ImagePreviewModal({
 
         {/* 모달 본문 */}
         <div style={{ padding: '14px 18px', overflowY: 'auto', flex: 1, WebkitOverflowScrolling: 'touch' }}>
-          {/* 안드로이드 갤러리 저장 안내 */}
+          {/* 저장 완료 알림 배너 */}
+          {savedNotice && (
+            <div
+              style={{
+                backgroundColor: '#ECFDF5',
+                border: '1px solid #6EE7B7',
+                borderRadius: '10px',
+                padding: '12px 14px',
+                marginBottom: '12px',
+                fontSize: '0.86rem',
+                color: '#065F46',
+                lineHeight: '1.55'
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 'bold', marginBottom: '4px' }}>
+                <CheckCircle size={17} color="#059669" />
+                <span>사진 저장 요청 완료! ({preview.filename})</span>
+              </div>
+              {isAndroid ? (
+                <div>
+                  📂 <strong>확인 위치:</strong> <strong>갤러리 &gt; 사진(최근 항목)</strong> 또는 <strong>갤러리 &gt; 앨범 &gt; Download</strong>에서 바로 확인하실 수 있습니다.
+                  {isKakao && (
+                    <div style={{ marginTop: '4px', color: '#047857' }}>
+                      💡 카카오톡 화면에서 다운로드가 안 열릴 경우, 아래 이미지를 <strong>1~2초 길게 눌러 [이미지 저장]</strong>을 선택하시면 <strong>갤러리 &gt; KakaoTalk 앨범</strong>에 저장됩니다.
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div>사진첩 또는 다운로드 폴더에서 저장된 이미지를 확인하세요.</div>
+              )}
+            </div>
+          )}
+
+          {/* 저장 위치 및 방법 안내 */}
           <div
             style={{
               backgroundColor: '#EFF6FF',
               border: '1px solid #BFDBFE',
               borderRadius: '10px',
-              padding: '12px 14px',
+              padding: '11px 14px',
               marginBottom: '14px',
-              fontSize: '0.88rem',
+              fontSize: '0.84rem',
               color: '#1E40AF',
-              lineHeight: '1.5'
+              lineHeight: '1.55'
             }}
           >
-            📱 <strong>초고화질 원본 저장 방법:</strong><br />
-            아래 이미지를 <strong>1~2초간 꾹 길게 터치</strong>한 후 나타나는 메뉴에서 <strong>[이미지 저장]</strong> 또는 <strong>[이미지 다운로드]</strong>를 누르시면 원본 무손실 고화질 그대로 사진첩(갤러리)에 저장됩니다.
+            {isAndroid ? (
+              <>
+                📱 <strong>안드로이드 사진 저장 안내:</strong><br />
+                • <strong>[갤러리 저장 (JPG)]</strong> 클릭 시 <strong>갤러리 &gt; 사진(최근 항목)</strong> 및 <strong>앨범 &gt; Download</strong>에 사진으로 저장됩니다.<br />
+                {canNativeShare && (
+                  <>• <strong>[카톡 바로 공유]</strong>를 누르면 폴더를 찾을 필요 없이 카카오톡으로 바로 보낼 수 있습니다.<br /></>
+                )}
+                <span style={{ fontSize: '0.78rem', color: '#3B82F6' }}>
+                  ※ 안드로이드 보안 정책상 웹에서는 &apos;카메라(DCIM/Camera)&apos; 폴더 직접 쓰기가 제한되어 Download 앨범에 저장됩니다.
+                </span>
+              </>
+            ) : (
+              <>
+                📱 <strong>초고화질 원본 저장 방법:</strong><br />
+                아래 이미지를 <strong>1~2초간 꾹 길게 터치</strong>한 후 <strong>[사진에 저장]</strong> 또는 <strong>[이미지 저장]</strong>을 선택하세요.
+              </>
+            )}
           </div>
 
-          {/* 생성된 이미지 미리보기 */}
+          {/* 생성된 이미지 미리보기 (dataUrl 우선 사용하여 인앱 브라우저 길게 눌러 저장 호환성 확보) */}
           <div
             style={{
               textAlign: 'center',
@@ -145,12 +220,12 @@ export default function ImagePreviewModal({
             }}
           >
             <img
-              src={preview.url}
+              src={preview.dataUrl || preview.url}
               alt={title}
               style={{
                 maxWidth: '100%',
                 height: 'auto',
-                maxHeight: '52vh',
+                maxHeight: '50vh',
                 objectFit: 'contain',
                 borderRadius: '4px',
                 boxShadow: '0 2px 8px rgba(0,0,0,0.1)',
@@ -177,8 +252,8 @@ export default function ImagePreviewModal({
           <button
             onClick={handleDownloadDirect}
             style={{
-              flex: '1 1 120px',
-              padding: '10px 14px',
+              flex: '1 1 130px',
+              padding: '11px 14px',
               backgroundColor: '#10B981',
               color: 'white',
               border: 'none',
@@ -193,15 +268,15 @@ export default function ImagePreviewModal({
             }}
           >
             <Download size={16} />
-            파일 다운로드
+            {isAndroid ? '갤러리 저장 (JPG)' : '사진 다운로드'}
           </button>
-          {typeof navigator !== 'undefined' && !!navigator.share && (
+          {canNativeShare && (
             <button
               onClick={handleShare}
               style={{
-                flex: '1 1 100px',
-                padding: '10px 14px',
-                backgroundColor: '#3B82F6',
+                flex: '1 1 120px',
+                padding: '11px 14px',
+                backgroundColor: '#2563EB',
                 color: 'white',
                 border: 'none',
                 borderRadius: '8px',
@@ -215,13 +290,13 @@ export default function ImagePreviewModal({
               }}
             >
               <Share2 size={16} />
-              공유하기
+              카톡 바로 공유
             </button>
           )}
           <button
             onClick={onClose}
             style={{
-              padding: '10px 16px',
+              padding: '11px 16px',
               backgroundColor: '#E5E7EB',
               color: '#374151',
               border: 'none',
