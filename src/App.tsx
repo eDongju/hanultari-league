@@ -471,16 +471,26 @@ function App() {
   const expiredSessionsCount = Math.max(0, Object.keys(savedSessions).length - rollingSessionsCount);
 
   const computePointsFromSessions = (sessionsObj: Record<string, any>) => {
-    const points: Record<string, { g: number, r: number }> = {};
+    const points: Record<string, { g: number, r: number, w: number, s: number }> = {};
     Object.values(sessionsObj).forEach((session: any) => {
       if (session.pointHistory && Array.isArray(session.pointHistory)) {
         session.pointHistory.forEach((p: any) => {
           const name = p.memberName;
           if (!name) return;
-          if (!points[name]) points[name] = { g: 0, r: 0 };
+          if (!points[name]) points[name] = { g: 0, r: 0, w: 0, s: 0 };
           const amt = Number(p.amount) || 0;
           if (p.type === 'G') points[name].g += amt;
-          if (p.type === 'R') points[name].r += amt;
+          if (p.type === 'R') {
+            points[name].r += amt;
+            const desc = String(p.description || '').trim();
+            if (desc.includes('준우승')) {
+              points[name].s += 1;
+            } else if (desc.includes('우승')) {
+              points[name].w += 1;
+            } else if (desc.includes('입상') || desc.includes('4강') || desc.includes('3위')) {
+              points[name].s += 1;
+            }
+          }
         });
       }
     });
@@ -1391,6 +1401,11 @@ ${top3Text}`;
                     const baseLPoint = (gStats.sessionWins * 2) + (gStats.sessionMatches * 1);
                     const roundPoint = memberPoints[member.name]?.r || 0;
                     const gamePoint = memberPoints[member.name]?.g || 0;
+                    const awardW = memberPoints[member.name]?.w || 0;
+                    const awardS = memberPoints[member.name]?.s || 0;
+                    const awardTag = (awardW > 0 || awardS > 0)
+                      ? `(${awardW > 0 ? `W${awardW}` : ''}${awardS > 0 ? `S${awardS}` : ''})`
+                      : '';
                     const sumPoint = baseLPoint + roundPoint + gamePoint;
                     
                     const rank = member.rank;
@@ -1422,6 +1437,14 @@ ${top3Text}`;
                           <ProfileImage member={member} size={44} />
                           <div style={{ fontSize: '0.9rem', fontWeight: 'bold', color: '#002865', whiteSpace: 'nowrap' }}>
                             {member.name}
+                            {awardTag && (
+                              <span
+                                title={`우승 ${awardW}회 · 준우승/입상 ${awardS}회`}
+                                style={{ fontSize: '0.78rem', fontWeight: '800', color: '#D97706', marginLeft: '2px' }}
+                              >
+                                {awardTag}
+                              </span>
+                            )}
                           </div>
                         </div>
                       </td>
