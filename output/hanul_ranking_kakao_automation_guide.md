@@ -11,7 +11,7 @@
 
 ```mermaid
 flowchart LR
-    A["Firestore DB<br/>(members / sessions)"] -->|"매주 일요일 18:40 KST<br/>GitHub Actions 자동 실행"| B["generate_ranking_feed.ts<br/>(ATP 최근 1년 롤링 집계)"]
+    A["Firestore DB<br/>(members / sessions)"] -->|"매주 일요일 17:30 KST<br/>GitHub Actions 자동 실행"| B["generate_ranking_feed.ts<br/>(ATP 최근 1년 롤링 집계)"]
     B -->|"gh-pages 배포<br/>(keep_files: true)"| C["GitHub Pages 피드<br/>latest_ranking.txt / .json"]
     C -->|"매주 일요일 19:00 KST<br/>HTTP GET 조회"| D["갤럭시탭 메신저봇R<br/>(+ Wear OS 알림 세션)"]
     D -->|"자동 발송"| E["카카오톡 단체방<br/>(한울랭킹 TOP 10 + 링크)"]
@@ -28,7 +28,7 @@ flowchart LR
 | 파일 경로 | 역할 |
 | :--- | :--- |
 | `scripts/generate_ranking_feed.ts` | Firestore에서 최신 `members`/`sessions`를 조회해 ATP 최근 1년 롤링 TOP 10 집계 및 피드 파일 생성 |
-| `.github/workflows/weekly_ranking_feed.yml` | 매주 일요일 **18:40 KST (`cron: '40 9 * * 0'`)** 자동 실행 및 `gh-pages` 배포 워크플로우 |
+| `.github/workflows/weekly_ranking_feed.yml` | 매주 일요일 **17:30 KST (`cron: '30 8 * * 0'`)** 자동 실행 및 `gh-pages` 배포 워크플로우 (GitHub 크론 지연 대비 여유 확보) |
 | `src/utils/rankingPeriod.ts` | ATP 최근 1년 롤링 기간 계산 및 세션 필터링 공통 유틸리티 (웹앱 `App.tsx`와 100% 동일 로직) |
 | `public/latest_ranking.txt` | 카카오톡 발송용 평문 메시지 파일 |
 | `public/latest_ranking.json` | 구조화된 JSON 피드 파일 (순위 배열·집계기간·세션수 포함) |
@@ -86,25 +86,64 @@ https://edongju.github.io/hanultari-league/?tab=members
 
 ---
 
-## 4. 메신저봇R 최종 검증 스크립트
+## 4. 메신저봇R 최종 검증 스크립트 (v2 — 안드로이드 절전/세션 유실 보완판)
 
-> 아래 스크립트는 실제 최종 단체방에서 `!자동전송테스트`로 **5초 뒤 백그라운드 타이머 자동 발송까지 검증 완료**된 최종 버전입니다.  
-> *(Rhino ES5 호환 문법 사용, 컴파일 시 타이머 중복 생성 방지 포함)*
+> **v2 핵심 보완 사항**
+> - **절전(Doze) 지연 대응**: 발송 허용 창을 `19:00 ~ 19:59` (`hour === 19`)로 확대 (19:03~19:30에 깨어나도 당일 1회 자동 발송 보장)
+> - **방 이름 영구 저장 (`DataBase.setData`)**: 앱 재시작/컴파일 후에도 `!한울봇등록` 방 이름 유지
+> - **중복 발송 방지 영구 저장 (`last_sent_date.txt`)**: 당일 이미 발송했으면 중복 발송 차단
+> - **이중 안전장치 (`response()` 트리거)**: 타이머가 Doze로 지연되더라도 일요일 19~20시 사이에 단톡방 메시지가 1건 수신되면 즉시 미발송분 발송
+> - **진단 명령어 `!상태확인` 추가**: 현재 시각, 등록된 방, 자동 전송 가능 여부, 마지막 발송일 즉시 확인
 
 ```javascript
-var TARGET_ROOM = "26년_한울임원톡방"; // 최종 적용할 단체방 이름으로 설정
+var TARGET_ROOM = "여기에_최종_단체방_이름_입력"; // 예: 실제 한울타리 단체방 이름
 var FEED_URL = "https://edongju.github.io/hanultari-league/latest_ranking.txt";
 var AUTO_SEND_ENABLED = true;
 
+var ROOM_DB_KEY = "hanul_registered_room.txt";
+var SENT_DB_KEY = "hanul_last_sent_date.txt";
+
 var timer = null;
-var lastSentDate = "";
 var registeredRoom = "";
 var registeredReplier = null;
+var lastSentDate = "";
+
+// 저장된 방 이름 / 마지막 발송일 복원
+try {
+  var savedRoom = DataBase.getData(ROOM_DB_KEY);
+  if (savedRoom && String(savedRoom).trim() !== "") {
+    registeredRoom = String(savedRoom).trim();
+  }
+  var savedSent = DataBase.getData(SENT_DB_KEY);
+  if (savedSent && String(savedSent).trim() !== "") {
+    lastSentDate = String(savedSent).trim();
+  }
+} catch (e) {
+  Log.e("초기 설정 복원 오류: " + e);
+}
+
+function getTodayKey(now) {
+  return now.getFullYear() + "-" + (now.getMonth() + 1) + "-" + now.getDate();
+}
+
+function saveLastSentDate(key) {
+  lastSentDate = key;
+  try {
+    DataBase.setData(SENT_DB_KEY, key);
+  } catch (e) {}
+}
+
+function saveRegisteredRoom(roomName) {
+  registeredRoom = roomName;
+  try {
+    DataBase.setData(ROOM_DB_KEY, roomName);
+  } catch (e) {}
+}
 
 function fetchRankingMessage() {
-  var body = org.jsoup.Jsoup.connect(FEED_URL)
+  var body = org.jsoup.Jsoup.connect(FEED_URL + "?t=" + Date.now())
     .ignoreContentType(true)
-    .timeout(10000)
+    .timeout(15000)
     .execute()
     .body();
   return String(body).trim();
@@ -118,12 +157,12 @@ function sendViaTimer(text) {
     }
   }
   // 2순위: TARGET_ROOM 이름으로 직접 Api.replyRoom 전송
-  if (Api.canReply(TARGET_ROOM)) {
+  if (TARGET_ROOM !== "" && Api.canReply(TARGET_ROOM)) {
     if (Api.replyRoom(TARGET_ROOM, text)) {
       return true;
     }
   }
-  // 3순위: response()에서 저장해 둔 replier 객체로 직접 전송
+  // 3순위: response()에서 최신으로 저장해 둔 replier 객체로 직접 전송
   if (registeredReplier !== null) {
     try {
       registeredReplier.reply(text);
@@ -135,31 +174,79 @@ function sendViaTimer(text) {
   return false;
 }
 
+function trySendWeeklyRanking(triggerSource) {
+  if (!AUTO_SEND_ENABLED) return;
+  var now = new Date();
+  var isSunday = now.getDay() === 0;
+  var hour = now.getHours();
+  var todayKey = getTodayKey(now);
+
+  // 매주 일요일 19:00 ~ 19:59 (Doze 지연 시 20:59까지 response 트리거 허용) 사이 1회 자동 발송
+  var inTimerWindow = (triggerSource === "timer" && hour === 19);
+  var inFallbackWindow = (triggerSource === "response" && (hour === 19 || hour === 20));
+
+  if (isSunday && (inTimerWindow || inFallbackWindow) && lastSentDate !== todayKey) {
+    try {
+      var text = fetchRankingMessage();
+      if (text && text.indexOf("한울랭킹") !== -1) {
+        var sent = sendViaTimer(text);
+        if (sent) {
+          saveLastSentDate(todayKey);
+          Log.i("✅ 한울랭킹 자동 전송 성공 (" + triggerSource + "): " + (registeredRoom || TARGET_ROOM));
+        } else {
+          Log.e("전송 실패 (" + triggerSource + " - 방 세션 없음 / 대상방에서 !한울봇등록 또는 메시지 1건 필요)");
+        }
+      }
+    } catch (e) {
+      Log.e("한울랭킹 자동 전송 오류 (" + triggerSource + "): " + e);
+    }
+  }
+}
+
 function response(room, msg, sender, isGroupChat, replier, imageDB, packageName) {
   Log.i("[수신] 방=[" + room + "] / 보낸이=" + sender + " / 단체방=" + isGroupChat);
 
-  // TARGET_ROOM과 이름이 일치하거나 이미 등록된 방이면 최신 세션 자동 갱신
+  // TARGET_ROOM과 일치하거나 이미 등록된 방이면 매번 최신 replier 세션으로 자동 갱신
   if (room === TARGET_ROOM || (registeredRoom !== "" && room === registeredRoom)) {
     registeredRoom = room;
     registeredReplier = replier;
+    // 일요일 19~20시 사이에 Doze로 타이머가 놓쳤다면 메시지 수신 즉시 보완 발송
+    trySendWeeklyRanking("response");
   }
 
-  // 명령어 1: 이 방을 자동 발송 방으로 등록 (다른 사람이 1번만 입력)
+  // 명령어 1: 이 방을 자동 발송 방으로 영구 등록 (다른 사람이 1번만 입력)
   if (msg === "!한울봇등록") {
-    registeredRoom = room;
+    saveRegisteredRoom(room);
     registeredReplier = replier;
     replier.reply(
-      "✅ 자동 발송 방 등록 완료!\n" +
+      "✅ 자동 발송 방 영구 등록 완료!\n" +
       "- 인식된 방: [" + room + "]\n" +
       "- 단체방 여부: " + isGroupChat + "\n" +
-      "- 자동 전송 가능: " + Api.canReply(room)
+      "- 자동 전송 가능: " + Api.canReply(room) + "\n" +
+      "- 마지막 발송일: " + (lastSentDate || "없음")
     );
     return;
   }
 
-  // 명령어 2: 5초 뒤 타이머 자동 발송 즉시 테스트
+  // 명령어 2: 봇 상태 및 세션 진단
+  if (msg === "!상태확인") {
+    var now = new Date();
+    var target = registeredRoom || TARGET_ROOM;
+    replier.reply(
+      "📊 한울봇 상태 점검\n" +
+      "- 태블릿 시각: " + now.toLocaleString() + "\n" +
+      "- 등록된 방: [" + target + "]\n" +
+      "- Api.canReply: " + Api.canReply(target) + "\n" +
+      "- replier 보유: " + (registeredReplier !== null) + "\n" +
+      "- 마지막 발송일: " + (lastSentDate || "없음") + "\n" +
+      "- 자동 발송 활성화: " + AUTO_SEND_ENABLED
+    );
+    return;
+  }
+
+  // 명령어 3: 5초 뒤 타이머 자동 발송 즉시 테스트
   if (msg === "!자동전송테스트") {
-    registeredRoom = room;
+    saveRegisteredRoom(room);
     registeredReplier = replier;
     replier.reply("⏳ 5초 뒤에 타이머로 한울랭킹을 자동 전송합니다...");
     var testTimer = new java.util.Timer(true);
@@ -177,7 +264,7 @@ function response(room, msg, sender, isGroupChat, replier, imageDB, packageName)
     return;
   }
 
-  // 명령어 3: 즉시 랭킹 조회 (필요 시 msg === "!랭킹" 조건 추가 가능)
+  // 명령어 4: 즉시 랭킹 조회
   if (msg === "!랭킹테스트") {
     try {
       replier.reply(fetchRankingMessage());
@@ -196,30 +283,7 @@ function startWeeklyTimer() {
   timer = new java.util.Timer(true);
   var task = new java.util.TimerTask({
     run: function () {
-      if (!AUTO_SEND_ENABLED) return;
-      var now = new Date();
-      var isSunday = now.getDay() === 0;
-      var hour = now.getHours();
-      var min = now.getMinutes();
-      var todayKey = now.getFullYear() + "-" + (now.getMonth() + 1) + "-" + now.getDate();
-
-      // 매주 일요일 19:00 ~ 19:02 사이 1회 자동 발송
-      if (isSunday && hour === 19 && min <= 2 && lastSentDate !== todayKey) {
-        try {
-          var text = fetchRankingMessage();
-          if (text && text.indexOf("한울랭킹") !== -1) {
-            var sent = sendViaTimer(text);
-            if (sent) {
-              lastSentDate = todayKey;
-              Log.i("✅ 한울랭킹 일요일 19시 자동 전송 성공: " + (registeredRoom || TARGET_ROOM));
-            } else {
-              Log.e("전송 실패 (방 세션 없음 - 해당 방에서 !한울봇등록 또는 메시지 1건 필요)");
-            }
-          }
-        } catch (e) {
-          Log.e("한울랭킹 자동 전송 오류: " + e);
-        }
-      }
+      trySendWeeklyRanking("timer");
     }
   });
   timer.schedule(task, 5000, 30000);
@@ -239,7 +303,8 @@ startWeeklyTimer();
 | 명령어 | 동작 | 비고 |
 | :--- | :--- | :--- |
 | **`!랭킹테스트`** | 최신 한울랭킹 TOP 10 + 전체 링크 즉시 전송 | 회원 공개용으로 `msg === "!랭킹"` 추가 가능 |
-| **`!한울봇등록`** | 입력된 채팅방을 일요일 19시 자동 발송 방으로 등록 | 인식된 방 이름·답장 가능 여부 출력 |
+| **`!한울봇등록`** | 입력된 채팅방을 일요일 19시 자동 발송 방으로 영구 등록 | 파일에 저장되어 재시작 후에도 유지 |
+| **`!상태확인`** | 태블릿 시각, 등록 방, 답장 가능 여부, 마지막 발송일 점검 | 발송 누락 원인 즉시 확인용 |
 | **`!자동전송테스트`** | 5초 뒤 백그라운드 타이머로 자동 발송 테스트 | 일요일 19시 타이머와 동일한 전송 경로 검증 |
 
 ---

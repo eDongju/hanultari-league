@@ -1,9 +1,9 @@
-name: Weekly Hanul Ranking Feed (Sunday 18:40 KST)
+name: Weekly Hanul Ranking Feed (Sunday 17:30 KST)
 
 on:
   schedule:
-    # 매주 일요일 오후 6시 40분 KST (UTC 일요일 09:40) - 저녁 7시 갤럭시탭 자동 전송 20분 전 갱신
-    - cron: '40 9 * * 0'
+    # 매주 일요일 오후 5시 30분 KST (UTC 일요일 08:30) - GitHub Actions 스케줄 지연(30~60분) 대비 19시 전 완료 보장
+    - cron: '30 8 * * 0'
   workflow_dispatch:
 
 permissions:
