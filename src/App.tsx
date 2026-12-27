@@ -26,6 +26,52 @@ const charToIndex = (c: string) => {
   return c.charCodeAt(0) - 'A'.charCodeAt(0) + 9;
 };
 
+const countAwardsInLine = (rawLine: string): { w: number; s: number } => {
+  const line = String(rawLine || '').trim();
+  if (!line) return { w: 0, s: 0 };
+
+  let w = 0;
+  let s = 0;
+  let matchedExplicitCount = false;
+
+  // '준우승 N회'를 먼저 추출하여 '우승'과 중복 매칭 방지
+  let remaining = line.replace(/준우승\s*(\d+)\s*회/g, (_, cnt) => {
+    s += parseInt(cnt, 10) || 0;
+    matchedExplicitCount = true;
+    return ' ';
+  });
+  remaining = remaining.replace(/우승\s*(\d+)\s*회/g, (_, cnt) => {
+    w += parseInt(cnt, 10) || 0;
+    matchedExplicitCount = true;
+    return ' ';
+  });
+  remaining = remaining.replace(/(?:입상|4강|3위)\s*(\d+)\s*회/g, (_, cnt) => {
+    s += parseInt(cnt, 10) || 0;
+    matchedExplicitCount = true;
+    return ' ';
+  });
+
+  if (matchedExplicitCount) {
+    return { w, s };
+  }
+
+  if (line.includes('준우승')) return { w: 0, s: 1 };
+  if (line.includes('우승')) return { w: 1, s: 0 };
+  if (line.includes('입상') || line.includes('4강') || line.includes('3위')) return { w: 0, s: 1 };
+  return { w: 0, s: 0 };
+};
+
+const countManualTournamentAwards = (text?: string): { w: number; s: number } => {
+  const total = { w: 0, s: 0 };
+  if (!text) return total;
+  text.split(/\r?\n/).forEach((rawLine) => {
+    const { w, s } = countAwardsInLine(rawLine);
+    total.w += w;
+    total.s += s;
+  });
+  return total;
+};
+
 export interface Member {
   id: string;
   name: string;
@@ -482,14 +528,9 @@ function App() {
           if (p.type === 'G') points[name].g += amt;
           if (p.type === 'R') {
             points[name].r += amt;
-            const desc = String(p.description || '').trim();
-            if (desc.includes('준우승')) {
-              points[name].s += 1;
-            } else if (desc.includes('우승')) {
-              points[name].w += 1;
-            } else if (desc.includes('입상') || desc.includes('4강') || desc.includes('3위')) {
-              points[name].s += 1;
-            }
+            const { w, s } = countAwardsInLine(String(p.description || ''));
+            points[name].w += w;
+            points[name].s += s;
           }
         });
       }
@@ -1401,8 +1442,11 @@ ${top3Text}`;
                     const baseLPoint = (gStats.sessionWins * 2) + (gStats.sessionMatches * 1);
                     const roundPoint = memberPoints[member.name]?.r || 0;
                     const gamePoint = memberPoints[member.name]?.g || 0;
-                    const awardW = memberPoints[member.name]?.w || 0;
-                    const awardS = memberPoints[member.name]?.s || 0;
+                    const autoAwardW = memberPoints[member.name]?.w || 0;
+                    const autoAwardS = memberPoints[member.name]?.s || 0;
+                    const manualAwards = countManualTournamentAwards(member.nationalPrize);
+                    const awardW = autoAwardW + manualAwards.w;
+                    const awardS = autoAwardS + manualAwards.s;
                     const awardTag = (awardW > 0 || awardS > 0)
                       ? `(${awardW > 0 ? `W${awardW}` : ''}${awardS > 0 ? `S${awardS}` : ''})`
                       : '';
@@ -1439,7 +1483,7 @@ ${top3Text}`;
                             {member.name}
                             {awardTag && (
                               <span
-                                title={`우승 ${awardW}회 · 준우승/입상 ${awardS}회`}
+                                title={`우승 ${awardW}회 · 준우승/입상 ${awardS}회 (자동 W${autoAwardW} S${autoAwardS} / 수동 W${manualAwards.w} S${manualAwards.s})`}
                                 style={{ fontSize: '0.78rem', fontWeight: '800', color: '#D97706', marginLeft: '2px' }}
                               >
                                 {awardTag}
@@ -1676,6 +1720,31 @@ ${top3Text}`;
                   <span style={{ fontWeight: 'bold', fontSize: '1rem', color: '#111827' }}>전국 대회 입상 (자동 기록)</span>
                 </div>
                 <textarea rows={4} readOnly value={selectedMemberStats?.pointDetails?.R.join('\n') || '전국 대회 입상 기록이 없습니다.'} style={{ width: '100%', padding: '12px', border: '1px solid #D1D5DB', borderRadius: '8px', resize: 'vertical', lineHeight: '1.5', fontSize: '0.9rem', background: '#F9FAFB', color: '#374151' }}></textarea>
+              </div>
+
+              <div style={{ marginBottom: '20px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '8px', flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <div style={{ background: '#1F2937', padding: '4px', borderRadius: '6px' }}><div style={{ width: '10px', height: '10px', border: '2px solid #D9F99D' }}></div></div>
+                    <span style={{ fontWeight: 'bold', fontSize: '1rem', color: '#111827' }}>전국 대회 입상 (수동 기록)</span>
+                  </div>
+                  {(() => {
+                    const manualCount = countManualTournamentAwards(selectedMember.nationalPrize);
+                    if (manualCount.w === 0 && manualCount.s === 0) return null;
+                    return (
+                      <span style={{ fontSize: '0.78rem', fontWeight: '700', color: '#B45309', background: '#FEF3C7', padding: '2px 8px', borderRadius: '999px' }}>
+                        수동 합산: {manualCount.w > 0 ? `W${manualCount.w}` : ''}{manualCount.s > 0 ? `S${manualCount.s}` : ''}
+                      </span>
+                    );
+                  })()}
+                </div>
+                <textarea
+                  rows={4}
+                  value={selectedMember.nationalPrize || ''}
+                  onChange={e => setSelectedMember({ ...selectedMember, nationalPrize: e.target.value })}
+                  placeholder={'예) 2025년 OO배 신인부 우승\n2025년 OO배 베테랑부 준우승\n(1줄당 1건 또는 "우승 2회" 형식으로 입력 시 한울랭킹 W/S 자동 합산)'}
+                  style={{ width: '100%', padding: '12px', border: '1px solid #D1D5DB', borderRadius: '8px', resize: 'vertical', lineHeight: '1.5', fontSize: '0.9rem' }}
+                ></textarea>
               </div>
 
               <div style={{ marginBottom: '20px' }}>
