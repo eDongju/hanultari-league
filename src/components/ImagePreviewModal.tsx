@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
-import { Camera, Download, Share2, X, CheckCircle } from 'lucide-react';
+import { Camera, Download, Share2, X, CheckCircle, ExternalLink } from 'lucide-react';
+import { openInDefaultBrowser, openInChromeBrowser } from '../utils/openExternalBrowser';
 
 export interface ImagePreviewData {
   url: string;
@@ -174,6 +175,70 @@ export default function ImagePreviewModal({
               ) : (
                 <div>사진첩 또는 다운로드 폴더에서 저장된 이미지를 확인하세요.</div>
               )}
+            </div>
+          )}
+
+          {/* 안드로이드 카카오톡 인앱 브라우저 전용 외부 브라우저 전환 안내 */}
+          {isAndroid && isKakao && (
+            <div
+              style={{
+                backgroundColor: '#FFFBEB',
+                border: '1px solid #FCD34D',
+                borderRadius: '10px',
+                padding: '12px 14px',
+                marginBottom: '12px',
+                fontSize: '0.84rem',
+                color: '#92400E',
+                lineHeight: '1.5'
+              }}
+            >
+              <div style={{ fontWeight: 'bold', marginBottom: '8px' }}>
+                ⚠️ 카카오톡 내부 화면에서는 갤러리 저장이 정상 동작하지 않을 수 있습니다.
+              </div>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                <button
+                  onClick={() => openInDefaultBrowser()}
+                  style={{
+                    flex: '1 1 120px',
+                    padding: '9px 12px',
+                    backgroundColor: '#1E3A8A',
+                    color: 'white',
+                    border: 'none',
+                    borderRadius: '8px',
+                    fontWeight: 'bold',
+                    fontSize: '0.84rem',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '5px'
+                  }}
+                >
+                  <ExternalLink size={15} />
+                  기본 브라우저로 열기
+                </button>
+                <button
+                  onClick={() => openInChromeBrowser()}
+                  style={{
+                    flex: '1 1 120px',
+                    padding: '9px 12px',
+                    backgroundColor: '#059669',
+                    color: 'white',
+                    border: 'none',
+                    borderRadius: '8px',
+                    fontWeight: 'bold',
+                    fontSize: '0.84rem',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '5px'
+                  }}
+                >
+                  <ExternalLink size={15} />
+                  크롬으로 열기
+                </button>
+              </div>
             </div>
           )}
 

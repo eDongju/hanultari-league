@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { Camera, Plus, Trash2, ArrowUpDown, X, User, Users, Edit, Medal, List, Award, BarChart2, Utensils, BookOpen, Download, TrendingUp, Share2, Check } from 'lucide-react';
+import { Camera, Plus, Trash2, ArrowUpDown, X, User, Users, Edit, Medal, List, Award, BarChart2, Utensils, BookOpen, Download, TrendingUp, Share2, Check, ExternalLink } from 'lucide-react';
 import './index.css';
 import membersData from './members.json';
 import { collection, doc, onSnapshot, setDoc, deleteDoc } from 'firebase/firestore';
@@ -20,6 +20,12 @@ import {
   getSessionDateStr,
   filterRollingOneYearSessions,
 } from './utils/rankingPeriod';
+import {
+  isAndroidKakaoInApp,
+  buildExternalTargetUrl,
+  openInDefaultBrowser,
+  openInChromeBrowser,
+} from './utils/openExternalBrowser';
 
 const charToIndex = (c: string) => {
   if (c >= '1' && c <= '9') return parseInt(c) - 1;
@@ -148,6 +154,8 @@ function App() {
     return (localStorage.getItem('activeTab') as any) || 'members';
   });
   const [slideDir, setSlideDir] = useState<'left'|'right'|''>('');
+  const [hideKakaoBanner, setHideKakaoBanner] = useState(false);
+  const showAndroidKakaoBanner = !hideKakaoBanner && isAndroidKakaoInApp();
 
   const handleTabChange = (newTab: any) => {
     const TABS = ['hanullog', 'playerSetup', 'matchInput', 'rankings', 'history', 'members', 'stats', 'meal'];
@@ -1183,6 +1191,81 @@ ${top3Text}`;
       onTouchEnd={onTouchEndFn}
     >
       <div className="card" style={{ position: 'relative' }}>
+        {showAndroidKakaoBanner && (
+          <div
+            style={{
+              background: '#FFFBEB',
+              border: '1px solid #FCD34D',
+              borderRadius: '10px',
+              padding: '10px 12px',
+              marginBottom: '12px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '8px',
+              flexWrap: 'wrap',
+              fontSize: '0.84rem',
+              color: '#92400E',
+            }}
+          >
+            <div style={{ fontWeight: 'bold', lineHeight: 1.4 }}>
+              🌐 카카오톡 내에서는 이미지 저장이 제한됩니다. 외부 브라우저로 열어주세요.
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+              <button
+                onClick={() => openInDefaultBrowser(buildExternalTargetUrl(activeTab, currentSessionId))}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                  padding: '6px 10px',
+                  background: '#1E3A8A',
+                  color: 'white',
+                  border: 'none',
+                  borderRadius: '6px',
+                  fontSize: '0.8rem',
+                  fontWeight: 'bold',
+                  cursor: 'pointer',
+                }}
+              >
+                <ExternalLink size={14} /> 기본 브라우저
+              </button>
+              <button
+                onClick={() => openInChromeBrowser(buildExternalTargetUrl(activeTab, currentSessionId))}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                  padding: '6px 10px',
+                  background: '#059669',
+                  color: 'white',
+                  border: 'none',
+                  borderRadius: '6px',
+                  fontSize: '0.8rem',
+                  fontWeight: 'bold',
+                  cursor: 'pointer',
+                }}
+              >
+                <ExternalLink size={14} /> 크롬으로 열기
+              </button>
+              <button
+                onClick={() => setHideKakaoBanner(true)}
+                aria-label="배너 닫기"
+                style={{
+                  background: 'transparent',
+                  border: 'none',
+                  color: '#92400E',
+                  cursor: 'pointer',
+                  padding: '4px',
+                  display: 'flex',
+                  alignItems: 'center',
+                }}
+              >
+                <X size={16} />
+              </button>
+            </div>
+          </div>
+        )}
         <div className="header">
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '15px' }}>
             <img src={hanulLogo} alt="Hanul Logo" style={{ height: '50px', flexShrink: 0, borderRadius: '8px', objectFit: 'cover' }} />
