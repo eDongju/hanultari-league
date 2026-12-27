@@ -9,7 +9,31 @@
     <title>한울타리 주말리그 랭킹</title>
 
     <meta name="robots" content="noindex, nofollow, nosnippet" />
-    <script type="module" crossorigin src="/hanultari-league/assets/index-B4tItuk0.js"></script>
+    <script>
+      (function () {
+        var ua = navigator.userAgent || '';
+        if (!/KAKAOTALK/i.test(ua) || !/Android/i.test(ua)) return;
+
+        var targetUrl = window.location.href;
+        try {
+          if (sessionStorage.getItem('hanul_kakao_ext_redirected') === targetUrl) return;
+          sessionStorage.setItem('hanul_kakao_ext_redirected', targetUrl);
+        } catch (e) {}
+
+        // 안드로이드 카카오톡 인앱 브라우저 접속 시 기본 브라우저(크롬/삼성 인터넷 등)로 자동 전환
+        var handleVisibility = function () {
+          if (document.hidden) {
+            document.removeEventListener('visibilitychange', handleVisibility);
+            setTimeout(function () {
+              window.location.href = 'kakaotalk://inappbrowser/close';
+            }, 300);
+          }
+        };
+        document.addEventListener('visibilitychange', handleVisibility);
+        window.location.href = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(targetUrl);
+      })();
+    </script>
+    <script type="module" crossorigin src="/hanultari-league/assets/index-CBWD2Daw.js"></script>
     <link rel="stylesheet" crossorigin href="/hanultari-league/assets/index-DEpQgQOz.css">
   <link rel="manifest" href="/hanultari-league/manifest.webmanifest"></head>
   <body>
