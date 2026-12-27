@@ -2016,7 +2016,7 @@ async function buildReport() {
     <header class="hero-header">
       <div class="hero-badge">HANULTARI TENNIS CLUB • 2026 ANNUAL FESTIVAL</div>
       <h1 class="hero-title">🎾 2026 한울타리 연말 결산 대시보드 🏆</h1>
-      <p class="hero-subtitle">열정과 랠리로 코트를 뜨겁게 달군 2026년 한울타리 테니스클럽 8대 결산 통계 & 정기 총회</p>
+      <p class="hero-subtitle">열정과 랠리로 코트를 뜨겁게 달군 2026년 한울타리 테니스클럽 9대 결산 통계 & 정기 총회</p>
     </header>
 
     <!-- ========================================================
@@ -2061,7 +2061,7 @@ async function buildReport() {
           </div>
           <div class="agenda-step-center">
             <h3 class="agenda-step-title">2. 26년 돌아보기</h3>
-            <p class="agenda-step-desc">총 112회 세션의 발자취, 4승 챔피언, 베스트 듀오, 승률 랭킹 등 시즌 9대 테니스 결산 통계 발표</p>
+            <p class="agenda-step-desc">총 ${totalSessionsCount}회 세션의 발자취, 4승 챔피언, 베스트 듀오, 승률 랭킹 등 시즌 9대 테니스 결산 통계 발표</p>
           </div>
           <div class="agenda-step-right">
             <span class="agenda-presenter-badge" style="background: rgba(16, 185, 129, 0.2); color: #6EE7B7; border-color: rgba(16, 185, 129, 0.4);">진행: 경기이사</span>
@@ -2314,29 +2314,30 @@ async function buildReport() {
           let rankClass = `rank-${player.displayRank}`;
           if (player.displayRank > 3) rankClass = 'rank-4';
 
+          const isTied = topFourWins.filter(p => p.displayRank === player.displayRank).length > 1;
           let rankTagText = '';
           let decorIcon = '🎾';
           let comment = '';
 
           if (player.displayRank === 1) {
-            rankTagText = '🥇 1위 (챔피언)';
+            rankTagText = isTied ? '🥇 공동 1위 (챔피언)' : '🥇 1위 (챔피언)';
             decorIcon = '👑';
-            comment = '코트의 절대강자! 압도적 4승 최다 달성 (9회)';
+            comment = `코트의 절대강자! 압도적 4승 최다 달성 (${player.fourWinsCount}회)`;
           } else if (player.displayRank === 2) {
-            rankTagText = '🥈 2위 (실버)';
+            rankTagText = isTied ? '🥈 공동 2위 (실버)' : '🥈 2위 (실버)';
             decorIcon = '🥈';
-            comment = '76회 출전! 꾸준함과 실력을 겸비한 에이스 (7회)';
+            comment = `${player.attendances}회 출전! 꾸준함과 실력을 겸비한 에이스 (${player.fourWinsCount}회)`;
           } else if (player.displayRank === 3) {
-            rankTagText = '🥉 3위 (브론즈)';
+            rankTagText = isTied ? '🥉 공동 3위 (브론즈)' : '🥉 3위 (브론즈)';
             decorIcon = '🥉';
-            comment = '27회 출전 중 6회 4승! 고효율의 지배자 (6회)';
+            comment = `${player.attendances}회 출전 중 ${player.fourWinsCount}회 4승! 고효율의 지배자 (${player.fourWinsCount}회)`;
           } else {
-            rankTagText = `🎖️ 공동 4위`;
+            rankTagText = isTied ? `🎖️ 공동 ${player.displayRank}위` : `🎖️ ${player.displayRank}위`;
             decorIcon = '✨';
-            if (player.name === '이동주') comment = '77회 최다 출석! 한울타리의 든든한 기둥 (5회)';
-            else if (player.name === '정정태') comment = '승률 69.4%! 무시무시한 결정력의 스나이퍼 (5회)';
-            else if (player.name === '김종혁') comment = '145승의 특급 활약! 든든한 4승 해결사 (5회)';
-            else comment = '코트를 뜨겁게 달군 한울타리 대표 에이스';
+            if (player.name === '이동주') comment = `${player.attendances}회 최다 출석! 한울타리의 든든한 기둥 (${player.fourWinsCount}회)`;
+            else if (player.name === '정정태') comment = `승률 ${player.winRate}%! 무시무시한 결정력의 스나이퍼 (${player.fourWinsCount}회)`;
+            else if (player.name === '김종혁') comment = `${player.wins}승의 특급 활약! 든든한 4승 해결사 (${player.fourWinsCount}회)`;
+            else comment = `${player.attendances}회 출전 · ${player.wins}승 활약! 한울타리 대표 에이스 (${player.fourWinsCount}회)`;
           }
 
           return `
@@ -2565,7 +2566,7 @@ async function buildReport() {
             <span style="font-size: 0.85rem; color: #93C5FD; font-weight: 700;">오른쪽 진영 (포핸드 리턴)</span>
           </div>
           <div class="court-rate-val">${overallDeuceRate}%</div>
-          <div class="court-sub-detail">총 ${totalSepMatches}경기 중 ${totalSepDeuceWins}승 기록 (승률 50.0% 균형)</div>
+          <div class="court-sub-detail">9월 이후 총 ${totalSepMatches}경기 중 1팀(좌측) ${totalSepDeuceWins}승 기록</div>
         </div>
 
         <div class="court-compare-box ad">
@@ -2574,7 +2575,7 @@ async function buildReport() {
             <span style="font-size: 0.85rem; color: #6EE7B7; font-weight: 700;">왼쪽 진영 (게임포인트 결정구)</span>
           </div>
           <div class="court-rate-val">${overallAdRate}%</div>
-          <div class="court-sub-detail">총 ${totalSepMatches}경기 중 ${totalSepAdWins}승 기록 (승률 50.0% 균형)</div>
+          <div class="court-sub-detail">9월 이후 총 ${totalSepMatches}경기 중 2팀(우측) ${totalSepAdWins}승 기록</div>
         </div>
       </div>
 
@@ -2781,10 +2782,10 @@ async function buildReport() {
       </div>
 
       <div class="party-banner">
-        <div class="party-title">"코트 위에서 빛난 112번의 감동, 2027년에도 함께합니다!"</div>
+        <div class="party-title">"코트 위에서 빛난 ${totalSessionsCount}번의 감동, 2027년에도 함께합니다!"</div>
         <p class="party-text">
           2026년 봄의 첫 서브부터 초겨울의 마지막 랠리까지 총 <strong>${totalSessionsCount}회</strong>의 열정 넘치는 리그를 함께 만들어 주셨습니다.<br>
-          치열한 4승 챔피언 경쟁을 펼친 <strong>정종원, 박성규, 안태영, 이동주, 정정태, 김종혁</strong> 회원을 비롯해 한울타리를 빛내주신 모든 회원님들께 뜨거운 박수를 보냅니다!<br>
+          치열한 4승 챔피언 경쟁을 펼친 <strong>${topFourWins.map(p => p.name).join(', ')}</strong> 회원을 비롯해 한울타리를 빛내주신 모든 회원님들께 뜨거운 박수를 보냅니다!<br>
           다치지 않고 건강하게, 2027년에도 언제나 즐거운 테니스로 함께해요!
         </p>
         <button class="celebrate-btn" onclick="triggerConfetti()">
@@ -2845,15 +2846,38 @@ async function buildReport() {
 </body>
 </html>`;
 
-  const outputPath = path.resolve(process.cwd(), '../docs/hanultari_2026_stats.html');
-  // Ensure docs dir exists
+  const outputPath = path.resolve(process.cwd(), '../docs/hanultari/hanultari_2026_stats.html');
+  // Ensure docs/hanultari dir exists
   const docsDir = path.dirname(outputPath);
   if (!fs.existsSync(docsDir)) {
     fs.mkdirSync(docsDir, { recursive: true });
   }
 
-  fs.writeFileSync(outputPath, htmlContent, 'utf-8');
+  let finalHtml = htmlContent;
+  // Preserve frontend-design <style> block if existing file has Centre Court Championship theme
+  if (fs.existsSync(outputPath)) {
+    const existingHtml = fs.readFileSync(outputPath, 'utf-8');
+    const styleMatch = existingHtml.match(/<style>[\s\S]*?<\/style>/);
+    if (styleMatch && styleMatch[0].includes('Centre Court Championship')) {
+      finalHtml = htmlContent.replace(/<style>[\s\S]*?<\/style>/, () => styleMatch[0]);
+      console.log('Preserved frontend-design Centre Court Championship stylesheet.');
+    }
+  }
+
+  fs.writeFileSync(outputPath, finalHtml, 'utf-8');
   console.log('Report successfully generated at:', outputPath);
+  console.log('=== SUMMARY ===');
+  console.log('Total Sessions:', totalSessionsCount);
+  console.log('Monthly Data:', monthlyData.map(m => `${m.monthLabel}:${m.count}회(${m.daysCount}일)`).join(', '));
+  console.log('Top 10 Rankers:', top10Rankers.map(r => `${r.rank}.${r.name}(${r.sumPoint}점, L:${r.lPt}/G:${r.gPt}/R:${r.rPt}, Duo:${r.bestDuoName} ${r.bestDuoWins}승/${r.bestDuoMatches}전)`).join(' | '));
+  console.log('Top 4-Wins:', topFourWins.map(p => `${p.displayRank}위.${p.name}(${p.fourWinsCount}회, ${p.attendances}출석, ${p.wins}승/${p.matches}전, ${p.winRate}%)`).join(' | '));
+  console.log('Top Attendance:', topAttendance.map(p => `${p.displayRank}위.${p.name}(${p.attendances}회, ${p.attRate}%)`).join(' | '));
+  console.log('Top WinRate:', topWinRate.map(p => `${p.displayRank}위.${p.name}(${p.rateStr}%, ${p.wins}승${p.losses}패/${p.matches}전)`).join(' | '));
+  console.log('Top R.PT:', topRPt.map(p => `${p.displayRank}위.${p.name}(${p.rPt}점)`).join(' | '));
+  console.log('Top G.PT:', topGPt.map(p => `${p.displayRank}위.${p.name}(${p.gPt}점)`).join(' | '));
+  console.log('Deuce vs Ad (Sep+):', `Total:${totalSepMatches}전, Deuce:${overallDeuceRate}%(${totalSepDeuceWins}승), Ad:${overallAdRate}%(${totalSepAdWins}승)`);
+  console.log('Top Deuce:', topDeuce.map((p, i) => `${i + 1}.${p.name}(${p.rateStr}%, ${p.sepDeuceWins}/${p.sepDeuceMatches})`).join(' | '));
+  console.log('Top Ad:', topAd.map((p, i) => `${i + 1}.${p.name}(${p.rateStr}%, ${p.sepAdWins}/${p.sepAdMatches})`).join(' | '));
   process.exit(0);
 }
 
