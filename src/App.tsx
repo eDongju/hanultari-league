@@ -814,8 +814,13 @@ function App() {
   const leagueDate = todayDateStr;
 
   const [sortConfig, setSortConfig] = useState<{ key: keyof Member | 'rank' | 'score' | 'roundPoint' | 'gamePoint' | 'sumPoint' | 'winRate' | 'totalWins' | 'totalLosses'; direction: 'asc' | 'desc' }>({ key: 'sumPoint', direction: 'desc' });
+  const [rankingScope, setRankingScope] = useState<'rolling1y' | 'all'>('rolling1y');
   const [selectedMember, setSelectedMember] = useState<Member | null>(null);
   const [profileScope, setProfileScope] = useState<'rolling1y' | 'all'>('rolling1y');
+
+  const activeRankingStats = rankingScope === 'all' ? allTimeGlobalStats : globalStats;
+  const activeRankingPoints = rankingScope === 'all' ? allTimeMemberPoints : memberPoints;
+  const totalSessionsCount = Object.keys(savedSessions).length;
 
   const handleDownloadBackup = () => {
     try {
@@ -851,10 +856,10 @@ function App() {
     // 1~3위 랭킹 추출
     const topRankers = [...allMembers]
       .map(m => {
-        const sStats = globalStats[m.id] || { sessionMatches: 0, sessionWins: 0 };
+        const sStats = activeRankingStats[m.id] || { sessionMatches: 0, sessionWins: 0 };
         const dynamicLPoint = (sStats.sessionWins * 2) + (sStats.sessionMatches * 1);
-        const computedGPoint = memberPoints[m.name]?.g || 0;
-        const computedRPoint = memberPoints[m.name]?.r || 0;
+        const computedGPoint = activeRankingPoints[m.name]?.g || 0;
+        const computedRPoint = activeRankingPoints[m.name]?.r || 0;
         return {
           name: m.name,
           sumPoint: dynamicLPoint + computedGPoint + computedRPoint,
@@ -872,8 +877,11 @@ function App() {
     const p3 = topRankers[2] ? `🥉 3위: ${topRankers[2].name} (${topRankers[2].sumPoint}점)` : '';
     const top3Text = [p1, p2, p3].filter(Boolean).join('\n');
 
-    const shareText = `한울타리 주말리그 랭킹 (ATP 최근 1년 기준)
-📅 집계 기간: ${rollingYearRange.startStr} ~ ${rollingYearRange.endStr}
+    const scopeHeader = rankingScope === 'all'
+      ? `한울타리 주말리그 랭킹 (전체 통산 기준)\n📅 집계 기준: 전체 누적 ${totalSessionsCount}회 리그`
+      : `한울타리 주말리그 랭킹 (ATP 최근 1년 기준)\n📅 집계 기간: ${rollingYearRange.startStr} ~ ${rollingYearRange.endStr}`;
+
+    const shareText = `${scopeHeader}
 여기 링크를 눌러 전체 랭킹을 확인하세요.
 ${shareUrl}
 
@@ -919,10 +927,10 @@ ${top3Text}`;
   const sortedMembers = useMemo(() => {
     // 순위(RANK)는 이제 SumPoint(dynamic L.Point + GamePoint) 기준으로 계산합니다.
       const getSum = (m: Member) => {
-        const sStats = globalStats[m.id] || { sessionMatches: 0, sessionWins: 0 };
+        const sStats = activeRankingStats[m.id] || { sessionMatches: 0, sessionWins: 0 };
         const dynamicLPoint = (sStats.sessionWins * 2) + (sStats.sessionMatches * 1);
-        const computedGPoint = memberPoints[m.name]?.g || 0;
-        const computedRPoint = memberPoints[m.name]?.r || 0;
+        const computedGPoint = activeRankingPoints[m.name]?.g || 0;
+        const computedRPoint = activeRankingPoints[m.name]?.r || 0;
         return dynamicLPoint + computedGPoint + computedRPoint;
       };
 
@@ -934,9 +942,9 @@ ${top3Text}`;
       let valB = b[sortConfig.key as keyof typeof b];
 
       if (sortConfig.key === 'score') {
-        const sStatsA = globalStats[a.id] || { sessionMatches: 0, sessionWins: 0 };
+        const sStatsA = activeRankingStats[a.id] || { sessionMatches: 0, sessionWins: 0 };
         const lPointA = (sStatsA.sessionWins * 2) + (sStatsA.sessionMatches * 1);
-        const sStatsB = globalStats[b.id] || { sessionMatches: 0, sessionWins: 0 };
+        const sStatsB = activeRankingStats[b.id] || { sessionMatches: 0, sessionWins: 0 };
         const lPointB = (sStatsB.sessionWins * 2) + (sStatsB.sessionMatches * 1);
         if (lPointA < lPointB) return sortConfig.direction === 'asc' ? -1 : 1;
         if (lPointA > lPointB) return sortConfig.direction === 'asc' ? 1 : -1;
@@ -944,40 +952,40 @@ ${top3Text}`;
       }
 
       if (sortConfig.key === 'roundPoint') {
-        let vA = memberPoints[a.name]?.r || 0;
-        let vB = memberPoints[b.name]?.r || 0;
+        let vA = activeRankingPoints[a.name]?.r || 0;
+        let vB = activeRankingPoints[b.name]?.r || 0;
         if (vA < vB) return sortConfig.direction === 'asc' ? -1 : 1;
         if (vA > vB) return sortConfig.direction === 'asc' ? 1 : -1;
         return 0;
       }
 
       if (sortConfig.key === 'gamePoint') {
-        let vA = memberPoints[a.name]?.g || 0;
-        let vB = memberPoints[b.name]?.g || 0;
+        let vA = activeRankingPoints[a.name]?.g || 0;
+        let vB = activeRankingPoints[b.name]?.g || 0;
         if (vA < vB) return sortConfig.direction === 'asc' ? -1 : 1;
         if (vA > vB) return sortConfig.direction === 'asc' ? 1 : -1;
         return 0;
       }
 
       if (sortConfig.key === 'winRate') {
-        const statsA = globalStats[a.id] || { matches: 0, wins: 0 };
+        const statsA = activeRankingStats[a.id] || { matches: 0, wins: 0 };
         const rateA = statsA.matches > 0 ? (statsA.wins / statsA.matches) : 0;
-        const statsB = globalStats[b.id] || { matches: 0, wins: 0 };
+        const statsB = activeRankingStats[b.id] || { matches: 0, wins: 0 };
         const rateB = statsB.matches > 0 ? (statsB.wins / statsB.matches) : 0;
         if (rateA < rateB) return sortConfig.direction === 'asc' ? -1 : 1;
         if (rateA > rateB) return sortConfig.direction === 'asc' ? 1 : -1;
         return 0;
       }
       if (sortConfig.key === 'totalWins') {
-        const winsA = (globalStats[a.id] || { wins: 0 }).wins;
-        const winsB = (globalStats[b.id] || { wins: 0 }).wins;
+        const winsA = (activeRankingStats[a.id] || { wins: 0 }).wins;
+        const winsB = (activeRankingStats[b.id] || { wins: 0 }).wins;
         if (winsA < winsB) return sortConfig.direction === 'asc' ? -1 : 1;
         if (winsA > winsB) return sortConfig.direction === 'asc' ? 1 : -1;
         return 0;
       }
       if (sortConfig.key === 'totalLosses') {
-        const lossesA = (globalStats[a.id] || { losses: 0 }).losses;
-        const lossesB = (globalStats[b.id] || { losses: 0 }).losses;
+        const lossesA = (activeRankingStats[a.id] || { losses: 0 }).losses;
+        const lossesB = (activeRankingStats[b.id] || { losses: 0 }).losses;
         if (lossesA < lossesB) return sortConfig.direction === 'asc' ? -1 : 1;
         if (lossesA > lossesB) return sortConfig.direction === 'asc' ? 1 : -1;
         return 0;
@@ -987,7 +995,7 @@ ${top3Text}`;
       if (valA! > valB!) return sortConfig.direction === 'asc' ? 1 : -1;
       return 0;
     });
-  }, [allMembers, sortConfig, globalStats, memberPoints]);
+  }, [allMembers, sortConfig, activeRankingStats, activeRankingPoints]);
 
   const handleSort = (key: keyof Member | 'rank' | 'score' | 'roundPoint' | 'gamePoint' | 'sumPoint' | 'winRate' | 'totalWins' | 'totalLosses') => {
     let direction: 'asc' | 'desc' = 'asc';
@@ -1469,19 +1477,92 @@ ${top3Text}`;
               </div>
             </h2>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', margin: '0 0 15px 0' }}>
-              <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px', fontSize: '0.9rem', color: '#374151' }}>
-                <span style={{ background: '#EFF6FF', color: '#1D4ED8', border: '1px solid #BFDBFE', padding: '2px 8px', borderRadius: '9999px', fontSize: '0.78rem', fontWeight: 'bold' }}>
-                  ATP 1년 롤링
-                </span>
-                <span>
-                  Hanultari Official Rankings • <strong>{rollingYearRange.startStr} ~ {leagueDate}</strong>
-                </span>
-                <span style={{ fontSize: '0.82rem', color: '#6B7280' }}>
-                  (반영 {rollingSessionsCount}회{expiredSessionsCount > 0 ? ` · 1년 만료 ${expiredSessionsCount}회 제외` : ''})
-                </span>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', fontSize: '0.9rem', color: '#374151' }}>
+                <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                  {rankingScope === 'rolling1y' ? (
+                    <>
+                      <span style={{ background: '#EFF6FF', color: '#1D4ED8', border: '1px solid #BFDBFE', padding: '2px 8px', borderRadius: '9999px', fontSize: '0.78rem', fontWeight: 'bold' }}>
+                        ATP 1년 롤링
+                      </span>
+                      <span>
+                        Hanultari Official Rankings • <strong>{rollingYearRange.startStr} ~ {leagueDate}</strong>
+                      </span>
+                      <span style={{ fontSize: '0.82rem', color: '#6B7280' }}>
+                        (반영 {rollingSessionsCount}회{expiredSessionsCount > 0 ? ` · 1년 만료 ${expiredSessionsCount}회 제외` : ''})
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <span style={{ background: '#EEF2FF', color: '#4338CA', border: '1px solid #C7D2FE', padding: '2px 8px', borderRadius: '9999px', fontSize: '0.78rem', fontWeight: 'bold' }}>
+                        전체 통산
+                      </span>
+                      <span>
+                        Hanultari All-Time Rankings • <strong>전체 누적</strong>
+                      </span>
+                      <span style={{ fontSize: '0.82rem', color: '#6B7280' }}>
+                        (전체 {totalSessionsCount}회 리그 반영)
+                      </span>
+                    </>
+                  )}
+                </div>
+                <div
+                  role="tablist"
+                  aria-label="한울랭킹 집계 기간 선택"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    background: '#F3F4F6',
+                    border: '1px solid #E5E7EB',
+                    borderRadius: '9999px',
+                    padding: '2px',
+                    marginLeft: 'auto',
+                    flexShrink: 0,
+                  }}
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={rankingScope === 'rolling1y'}
+                    onClick={() => setRankingScope('rolling1y')}
+                    style={{
+                      padding: '4px 12px',
+                      borderRadius: '9999px',
+                      border: 'none',
+                      cursor: 'pointer',
+                      fontSize: '0.8rem',
+                      fontWeight: 'bold',
+                      background: rankingScope === 'rolling1y' ? '#1E3A8A' : 'transparent',
+                      color: rankingScope === 'rolling1y' ? 'white' : '#4B5563',
+                      transition: 'all 0.15s ease',
+                    }}
+                  >
+                    최근 1년
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={rankingScope === 'all'}
+                    onClick={() => setRankingScope('all')}
+                    style={{
+                      padding: '4px 12px',
+                      borderRadius: '9999px',
+                      border: 'none',
+                      cursor: 'pointer',
+                      fontSize: '0.8rem',
+                      fontWeight: 'bold',
+                      background: rankingScope === 'all' ? '#1E3A8A' : 'transparent',
+                      color: rankingScope === 'all' ? 'white' : '#4B5563',
+                      transition: 'all 0.15s ease',
+                    }}
+                  >
+                    전체 통산
+                  </button>
+                </div>
               </div>
               <div style={{ fontSize: '0.8rem', color: '#6B7280' }}>
-                최근 1년 동안의 리그·대회·간식 포인트가 실시간 합산되며, 1년이 경과한 날짜의 기록은 랭킹 종합에서 자동 만료됩니다.
+                {rankingScope === 'rolling1y'
+                  ? '최근 1년 동안의 리그·대회·간식 포인트가 실시간 합산되며, 1년이 경과한 날짜의 기록은 랭킹 종합에서 자동 만료됩니다.'
+                  : '만료 제외 없이 역대 모든 리그·대회·간식 포인트가 누적 합산된 전체 통산 랭킹입니다.'}
               </div>
             </div>
             
@@ -1511,22 +1592,22 @@ ${top3Text}`;
                       승률 <ArrowUpDown size={12} style={{display:'inline', marginLeft:'2px'}}/>
                     </th>
                     <th onClick={() => handleSort('totalWins')} style={{ padding: '8px 4px', borderBottom: '2px solid #E5E7EB', width: '9%', color: '#6B7280', fontSize: '0.85rem', textAlign: 'right', cursor: 'pointer' }}>
-                      1년승 <ArrowUpDown size={12} style={{display:'inline', marginLeft:'2px'}}/>
+                      {rankingScope === 'all' ? '통산승' : '1년승'} <ArrowUpDown size={12} style={{display:'inline', marginLeft:'2px'}}/>
                     </th>
                     <th onClick={() => handleSort('totalLosses')} style={{ padding: '8px 4px', borderBottom: '2px solid #E5E7EB', width: '9%', color: '#6B7280', fontSize: '0.85rem', textAlign: 'right', cursor: 'pointer' }}>
-                      1년패 <ArrowUpDown size={12} style={{display:'inline', marginLeft:'2px'}}/>
+                      {rankingScope === 'all' ? '통산패' : '1년패'} <ArrowUpDown size={12} style={{display:'inline', marginLeft:'2px'}}/>
                     </th>
                   </tr>
                 </thead>
                 <tbody>
                   {sortedMembers.map((member) => {
-                    const gStats = globalStats[member.id] || { matches: 0, wins: 0, losses: 0, sessionMatches: 0, sessionWins: 0, sessionLosses: 0 };
+                    const gStats = activeRankingStats[member.id] || { matches: 0, wins: 0, losses: 0, sessionMatches: 0, sessionWins: 0, sessionLosses: 0 };
                     const winRate = gStats.matches > 0 ? ((gStats.wins / gStats.matches) * 100).toFixed(1) + '%' : '-';
                     const baseLPoint = (gStats.sessionWins * 2) + (gStats.sessionMatches * 1);
-                    const roundPoint = memberPoints[member.name]?.r || 0;
-                    const gamePoint = memberPoints[member.name]?.g || 0;
-                    const autoAwardW = memberPoints[member.name]?.w || 0;
-                    const autoAwardS = memberPoints[member.name]?.s || 0;
+                    const roundPoint = activeRankingPoints[member.name]?.r || 0;
+                    const gamePoint = activeRankingPoints[member.name]?.g || 0;
+                    const autoAwardW = activeRankingPoints[member.name]?.w || 0;
+                    const autoAwardS = activeRankingPoints[member.name]?.s || 0;
                     const manualAwards = countManualTournamentAwards(member.nationalPrize);
                     const awardW = autoAwardW + manualAwards.w;
                     const awardS = autoAwardS + manualAwards.s;
@@ -1551,7 +1632,7 @@ ${top3Text}`;
                       key={member.id} 
                       className="ranking-row"
                       onClick={() => {
-                        setProfileScope('rolling1y');
+                        setProfileScope(rankingScope);
                         setSelectedMember(member);
                       }}
                       style={{ transition: 'background 0.2s', cursor: 'pointer', background: 'var(--base-bg)', '--base-bg': baseBg, '--hover-bg': hoverBg } as any}
